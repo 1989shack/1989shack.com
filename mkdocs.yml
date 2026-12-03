@@ -1,0 +1,9 @@
+site_name: 1989shack Docs
+site_url: https://1989shack.readthedocs.io/
+nav:
+    - Home: index.md
+    - Hosting: hosting.md
+    - Domains: domains.md
+    - Support: support.md
+theme:
+  name: material
