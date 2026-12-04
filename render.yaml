@@ -1,0 +1,7 @@
+services:
+    - type: web
+    name: 1989shack-backend
+    env: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
