@@ -1,0 +1,15 @@
+name: Deploy Backbone
+on:
+  push:
+    branches: [ main ]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check backbone files
+        run: |
+          ls -la
+          test -f index.html && echo "index.html OK"
+          test -f README.md && echo "README OK"
+          test -f netlify.toml && echo "netlify OK"
