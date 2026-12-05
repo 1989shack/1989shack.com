@@ -1,0 +1,45 @@
+# 1989shack.com — .gitignore
+# In Memory of Mommy — Martin M. Sheriff
+
+# Secrets — NEVER push these to GitHub
+.env
+.env.local
+.env.production
+.env*.local
+*.pem
+*.key
+
+# Mati / API secrets — NEVER push
+mati*.json
+supabase*.json
+
+# Node / Package managers
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+yarn-error.log
+package-lock.json
+pnpm-lock.yaml
+bun.lockb
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.vercel/
+.netlify/
+.turbo/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.tmp
+
+# Supabase / Local DB
+supabase/.temp/
+*.db
+*.sqlite
