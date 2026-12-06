@@ -102,6 +102,18 @@ Supabase security, performance and health checks reported no findings in inspect
 
 CORRECTION: We have NOT proven that every possible data store is empty. Other schemas and external data stores must be investigated before declaring empty. This is a read-only audit finding, not a full data inventory.
 
+
+// config/flutterflow.js - PRIVATE, do not share publicly
+export const FLUTTERFLOW = {
+  projectName: '1989shack',
+  projectId: 'project_01M947R6HBDAPBEFK4NVSAFKM8',
+  created: 'Dec 5, 2026',
+  owner: 'Martin M Sheriff',
+  playStore: '1989shack'
+}
+
+
+
 ## 4. Target Architecture
 
 ## 🛠️ Usage — FastAPI Backend
