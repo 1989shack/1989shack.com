@@ -123,3 +123,16 @@ export const FLUTTERFLOW = {
 pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 curl.exe http://localhost:8000/
+
+
+
+
+// config/flutterflow.js - PRIVATE, do not share publicly
+export const FLUTTERFLOW = {
+  projectName: '1989shack',
+  projectId: 'project_01M947R6HBDAPBEFK4NVSAFKM8',
+  created: 'Dec 5, 2026',
+  owner: 'Martin M Sheriff',
+  playStore: '1989shack'
+}
+
