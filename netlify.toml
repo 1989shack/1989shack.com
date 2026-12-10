@@ -12,3 +12,22 @@
      to = "/404"
      status = 404
      force = true
+
+
+[[redirects]]
+  from = "/.git/*"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.github/*"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/infra/*"
+  to = "/404"
+  status = 404
+  force = true
