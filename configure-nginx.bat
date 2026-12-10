@@ -1,0 +1,1 @@
+sudo nano /etc/nginx/sites-available/1989shack.com
