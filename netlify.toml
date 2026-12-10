@@ -1,15 +1,14 @@
-[build]
-  publish = "."
-  command = "echo '1989shack backbone ready'"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-  conditions = {Role = ["admin"]}
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "DENY"
-    X-XSS-Protection = "1; mode=block"
+   [[headers]]
+     for = "/supabase/*"
+     [headers.values]
+       Cache-Control = "no-store"
+   [[redirects]]
+     from = "/supabase/*"
+     to = "/404"
+     status = 404
+     force = true
+   [[redirects]]
+     from = "/.env*"
+     to = "/404"
+     status = 404
+     force = true
