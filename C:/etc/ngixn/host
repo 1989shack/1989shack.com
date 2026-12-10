@@ -1,0 +1,5 @@
+sudo ln -s /etc/nginx/sites-available/1989shack.com \
+/etc/nginx/sites-enabled/
+
+sudo nginx -t
+sudo systemctl reload nginx
