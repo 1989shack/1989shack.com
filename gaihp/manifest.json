@@ -1,0 +1,26 @@
+{
+  "platform": "GAIHP",
+  "fullName": "Global Architecture Infrastructure Hosting Platform",
+  "owner": "1989shack Inc. — GAIHP",
+  "ceo": "Martin M Sheriff",
+  "website": "https://1989shack.com",
+  "repository": "1989shack/1989shack.com",
+  "governance": "1989SHACK-ORIGIN-CORE (Private)",
+  "attribution": "1989shack.com is independently operated by 1989shack Inc. — GAIHP. Meta AI and ChatGPT AI are tools only.",
+  "version": "1.0.0-draft",
+  "status": "draft-only, no production secrets",
+  "services": {
+    "website": "1989shack.com",
+    "source": "GitHub 1989shack",
+    "hosting": "Vercel / Netlify / Render - via GitHub deploy",
+    "database": "Supabase - via private env vars only",
+    "dns": "Cloudflare - via private dashboard only",
+    "community": "BuilderHub - joinbuilderhub.com"
+  },
+  "rules": [
+    "No secrets in public repo",
+    "No memorial in public GAIHP files",
+    "All production changes require CEO approval",
+    "Fail closed on missing credentials"
+  ]
+}
