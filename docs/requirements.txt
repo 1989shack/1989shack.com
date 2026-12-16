@@ -1,18 +1,4 @@
 
-version: 2
+sphinx>=8,<10
 
-build:
-  os: ubuntu-24.04
-  tools:
-    python: "3.12"
-
-sphinx:
-  configuration: conf.py
-  builder: html
-
-python:
-  install:
-    - method: pip
-      packages:
-        - sphinx
 
