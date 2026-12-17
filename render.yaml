@@ -1,5 +1,5 @@
 services:
-    - type: web
+  - type: web
     name: 1989shack-backend
     env: docker
     rootDir: backend
