@@ -1,57 +1,83 @@
-<?php
-// db.php - Universal DB Driver for 1989shack.com
-// Works on Render with Postgres OR MySQL
-// Uses Render Env Vars: DB_HOST, DB_NAME, DB_USER, DB_PASS, DB_PORT, DB_TYPE
 
-function getDB() {
+<?php
+/**
+ * 1989 SHACK — PostgreSQL connection
+ * Uses Render DATABASE_URL and Supabase PostgreSQL.
+ */
+
+function getDB(): PDO
+{
     static $pdo = null;
-    if ($pdo !== null) {
+
+    if ($pdo instanceof PDO) {
         return $pdo;
     }
 
-    $host = getenv('DB_HOST') ?: ($_ENV['DB_HOST'] ?? 'localhost');
-    $name = getenv('DB_NAME') ?: ($_ENV['DB_NAME'] ?? '');
-    $user = getenv('DB_USER') ?: ($_ENV['DB_USER'] ?? '');
-    $pass = getenv('DB_PASS') ?: ($_ENV['DB_PASS'] ?? '');
-    $port = getenv('DB_PORT') ?: ($_ENV['DB_PORT'] ?? '');
-    $type = strtolower(getenv('DB_TYPE') ?: ($_ENV['DB_TYPE'] ?? ''));
-
-    // Auto-detect type if not set
-    if (empty($type)) {
-        if (extension_loaded('pdo_pgsql')) {
-            $type = 'pgsql';
-        } elseif (extension_loaded('pdo_mysql')) {
-            $type = 'mysql';
-        } else {
-            die("Database connection failed. No PDO driver found. Install pdo_pgsql or pdo_mysql in Dockerfile.");
-        }
-    }
-
-    if ($type === 'pgsql') {
-        if (!extension_loaded('pdo_pgsql')) {
-            die("Database connection failed. Check Render Environment Variables: DB_HOST, DB_NAME, DB_USER, DB_PASS. Error: could not find driver pdo_pgsql");
-        }
-        $port = $port ?: '5432';
-        $dsn = "pgsql:host=$host;port=$port;dbname=$name;sslmode=require";
-    } else {
-        if (!extension_loaded('pdo_mysql')) {
-            die("Database connection failed. Check Render Environment Variables: DB_HOST, DB_NAME, DB_USER, DB_PASS. Error: could not find driver pdo_mysql");
-        }
-        $port = $port ?: '3306';
-        $dsn = "mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4";
-    }
+    $databaseUrl = getenv('DATABASE_URL') ?: ($_ENV['DATABASE_URL'] ?? '');
 
     try {
-        $pdo = new PDO($dsn, $user, $pass, [
+        if ($databaseUrl !== '') {
+            $parts = parse_url($databaseUrl);
+
+            if (
+                $parts === false ||
+                empty($parts['host']) ||
+                empty($parts['path']) ||
+                !in_array(
+                    strtolower($parts['scheme'] ?? ''),
+                    ['postgres', 'postgresql'],
+                    true
+                )
+            ) {
+                throw new RuntimeException('Invalid PostgreSQL DATABASE_URL.');
+            }
+
+            $host = $parts['host'];
+            $port = $parts['port'] ?? 5432;
+            $database = ltrim($parts['path'], '/');
+            $username = rawurldecode($parts['user'] ?? '');
+            $password = rawurldecode($parts['pass'] ?? '');
+
+            // Remove query-string parameters from the database name.
+            $database = rawurldecode($database);
+
+        } else {
+            $host = getenv('DB_HOST') ?: ($_ENV['DB_HOST'] ?? '');
+            $port = getenv('DB_PORT') ?: ($_ENV['DB_PORT'] ?? '5432');
+            $database = getenv('DB_NAME') ?: ($_ENV['DB_NAME'] ?? '');
+            $username = getenv('DB_USER') ?: ($_ENV['DB_USER'] ?? '');
+            $password = getenv('DB_PASS') ?: ($_ENV['DB_PASS'] ?? '');
+
+            if (!$host || !$database || !$username || $password === '') {
+                throw new RuntimeException('Database environment variables are incomplete.');
+            }
+        }
+
+        if (!preg_match('/^[a-zA-Z0-9_.-]+$/', $database)) {
+            throw new RuntimeException('Invalid database name.');
+        }
+
+        $dsn = sprintf(
+            'pgsql:host=%s;port=%s;dbname=%s;sslmode=require',
+            $host,
+            $port,
+            $database
+        );
+
+        $pdo = new PDO($dsn, $username, $password, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_STRINGIFY_FETCHES => false,
+            PDO::ATTR_TIMEOUT => 10,
         ]);
+
         return $pdo;
-    } catch (PDOException $e) {
-        die("Database connection failed. Check Render Environment Variables: DB_HOST, DB_NAME, DB_USER, DB_PASS. Error: " . $e->getMessage());
+
+    } catch (Throwable $e) {
+        error_log('1989 SHACK database connection error: ' . $e->getMessage());
+
+        http_response_code(500);
+        exit('The Shack is temporarily unable to connect to its database.');
     }
 }
-
-// Use it like this in index.php:
-// require_once __DIR__ . '/db.php';
-// $db = getDB();
