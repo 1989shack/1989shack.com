@@ -51,3 +51,15 @@ jobs:
         run: npm audit --audit-level=moderate
       - name: Build React application
         run: npm run build
+
+  php-lint:
+    name: PHP syntax checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Lint PHP application files
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace php:8.2-cli \
+            sh -c "find frontend -name '*.php' -print0 | xargs -0 -n1 php -l"
