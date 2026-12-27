@@ -121,17 +121,20 @@
         var(--bg);
     }
     aside {
-      position:sticky;top:0;height:100vh;min-height:650px;
+      position:sticky;top:0;height:100vh;min-height:0;overflow-y:auto;overscroll-behavior:contain;
       background:linear-gradient(180deg,rgba(13,24,40,.98),rgba(8,16,29,.98));
       box-shadow:12px 0 38px rgba(0,0,0,.12);
     }
     .brand-mark {box-shadow:0 8px 22px rgba(57,214,160,.16);font-size:12px;letter-spacing:-.06em}
     .brand small {display:block;margin-top:3px;letter-spacing:.08em}
     header {
-      position:sticky;top:0;z-index:4;
+      position:sticky;top:0;z-index:4;height:auto;min-height:72px;
+      display:flex;flex-wrap:wrap;gap:10px;padding:12px clamp(16px,3vw,30px);
       background:rgba(11,20,34,.88);backdrop-filter:blur(18px);
       box-shadow:0 1px 0 rgba(255,255,255,.025);
     }
+    .header-right {flex-wrap:wrap;justify-content:flex-end;min-width:0}
+    .search-wrap {min-width:0}
     .content {padding-top:34px}
     .card {
       background:linear-gradient(145deg,rgba(19,31,49,.98),rgba(13,24,39,.98));
@@ -170,12 +173,14 @@
     .eyebrow {text-transform:uppercase}
     @media(max-width:720px) {
       aside {height:100dvh;min-height:0;position:fixed}
-      header {position:sticky}
-      #tableSearch {width:150px}
-      .header-right {gap:7px}
+      header {position:sticky;gap:10px;padding:12px 16px}
+      .header-right {gap:7px;width:100%;justify-content:flex-start}
+      .search-wrap {flex:1 1 150px}
+      #tableSearch {width:100%}
     }
     @media(max-width:430px) {
-      #tableSearch {width:112px}
+      .search-wrap {flex-basis:112px}
+      #tableSearch {width:100%}
       #refreshButton {font-size:0;padding:9px 11px}
       #refreshButton:after {content:"↻";font-size:16px}
     }
@@ -689,9 +694,25 @@
 
   function applyTableSearch() {
     const query = ($("#tableSearch")?.value || "").trim().toLowerCase();
-    const rows = $("#pageContent tbody tr");
-    rows.forEach(row => {
-      row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
+    const tables = $("#pageContent table");
+
+    tables.forEach(table => {
+      const rows = $("tbody tr", table);
+      if (!query) {
+        rows.forEach(row => { row.hidden = false; });
+        return;
+      }
+
+      const matchingRows = rows.filter(row =>
+        row.textContent.toLowerCase().includes(query)
+      );
+
+      // Keep unrelated tables visible when this query has no matches in them.
+      if (matchingRows.length) {
+        rows.forEach(row => { row.hidden = !matchingRows.includes(row); });
+      } else {
+        rows.forEach(row => { row.hidden = false; });
+      }
     });
   }
 
