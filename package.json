@@ -8,10 +8,11 @@
     "preview": "vite preview --config web/vite.config.js"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "4.3.4",
-    "vite": "5.4.14",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.4.0",
+    "vite": "8.3.7"
+  }
 }
