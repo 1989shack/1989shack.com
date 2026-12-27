@@ -1,4 +1,7 @@
 {
+  "buildCommand": "npm run build",
+  "installCommand": "npm install",
+  "outputDirectory": "web/dist",
   "cleanUrls": true,
   "trailingSlash": false
 }
