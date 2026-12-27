@@ -26,3 +26,6 @@ services:
     plan: free
     healthCheckPath: /frontend/health.php
     autoDeployTrigger: commit
+    envVars:
+      - key: GAIHP_PREVIEW_SAFE_MODE
+        value: "true"
