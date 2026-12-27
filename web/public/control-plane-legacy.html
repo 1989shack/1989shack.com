@@ -694,10 +694,10 @@
 
   function applyTableSearch() {
     const query = ($("#tableSearch")?.value || "").trim().toLowerCase();
-    const tables = $("#pageContent table");
+    const tables = Array.from(document.querySelectorAll("#pageContent table"));
 
     tables.forEach(table => {
-      const rows = $("tbody tr", table);
+      const rows = Array.from(table.querySelectorAll("tbody tr"));
       if (!query) {
         rows.forEach(row => { row.hidden = false; });
         return;
