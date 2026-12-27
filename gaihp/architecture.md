@@ -64,3 +64,19 @@ It expects administrative API routes that are not yet implemented in the
 FastAPI service. Treat it as a reference screen only; no control-plane action
 should be considered functional until its API contracts, authentication,
 authorization and audit trail are implemented and tested.
+
+## Live Supabase verification — 2026-12-27
+
+Read-only inspection of the active Supabase project corrected the earlier repository-only assumption about the role schema.
+
+- Active project: `1989SHACK`, ref `qghpxfmyoypqkkqrfwjl`, region `eu-west-1`, Postgres 17.11.
+- The live schema contains `public.profiles`, `public.community_profiles`, and `public.user_roles`. All three have RLS enabled. `user_roles` contains the expected `firebase_uid` and `role` columns and restricts role values to customer, support, admin, platform_operator, and ai_agent.
+- `user_roles` currently has zero rows. Its only verified policy is self-select for the authenticated Firebase UID. No administrator is currently assigned in this table, so the PHP admin page correctly fails closed for everyone until an owner-approved role assignment exists.
+- The live migration history includes the Firebase identity foundation, RLS hardening, community schema, GAIHP control-plane schema, and HR employee identity/audit migrations. The separate V12 draft baseline in this repository is not the source of truth for the currently active schema.
+- Critical security finding: `public.posts`, `public.post_likes`, and `public.comments` have RLS disabled and no policies. Supabase's security issue check classifies all three as critical. Do not enable RLS alone without approved policies; that would block all current Data API access. Define public-read, author-write, and moderation access first.
+- Firebase third-party authentication is the intended identity model. The live project’s Firebase third-party integration and the required `role: authenticated` custom claim were not verified in this read-only check. Supabase’s current Firebase guide requires the project integration, a valid Firebase ID token, and the authenticated role claim before Data API requests can use RLS.
+- The PHP container preview is healthy at `/frontend/health.php`, but no database credentials were configured. Database-dependent PHP routes and real Firebase-to-Supabase requests have not yet been tested.
+
+No Supabase SQL, roles, policies, users, secrets, or data were changed.
+
+Source: Supabase project inventory, table metadata, migration history, `information_schema.columns`, `pg_policies`, and security issue checks; Supabase Firebase Auth guide, checked 2026-12-27.
