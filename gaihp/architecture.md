@@ -55,3 +55,12 @@ fresh-baseline migration does not create that table, and the repository does
 not yet establish an approved role-provisioning migration. Consequently, admin
 access remains unavailable until the owner reviews and approves the role
 schema. No database changes were applied as part of this preview foundation.
+
+## Legacy control-plane screen
+
+The former root `index.html` control-plane UI is preserved at
+`/control-plane-legacy.html` and linked through `/control-plane.html`.
+It expects administrative API routes that are not yet implemented in the
+FastAPI service. Treat it as a reference screen only; no control-plane action
+should be considered functional until its API contracts, authentication,
+authorization and audit trail are implemented and tested.
