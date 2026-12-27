@@ -1,7 +1,13 @@
 services:
-    - type: web
-    name: 1989shack-backend
-    env: docker
+  - type: web
+    name: 1989shack-gaihp-api
+    runtime: docker
+    repo: https://github.com/1989shack/1989shack.com
+    branch: feature/gaihp-platform-foundation-20261227
     rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
     plan: free
     healthCheckPath: /health
+    autoDeployTrigger: commit
