@@ -59,7 +59,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_pgsql, gd, zip
+          coverage: none
       - name: Lint PHP application files
-        run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace php:8.2-cli \
-            sh -c "find frontend -name '*.php' -print0 | xargs -0 -n1 php -l"
+        run: find frontend -name '*.php' -print0 | xargs -0 -n1 php -l
