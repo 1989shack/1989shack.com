@@ -80,3 +80,24 @@ Read-only inspection of the active Supabase project corrected the earlier reposi
 No Supabase SQL, roles, policies, users, secrets, or data were changed.
 
 Source: Supabase project inventory, table metadata, migration history, `information_schema.columns`, `pg_policies`, and security issue checks; Supabase Firebase Auth guide, checked 2026-12-27.
+
+## Legacy PHP data-model mismatch — 2026-12-27
+
+Read-only review of the four legacy business pages (`academy.php`, `motors.php`,
+`origin.php`, and `shop.php`) found SQLite-style `AUTOINCREMENT` DDL and
+integer `user_id` assumptions. The shared `db.php` connects to PostgreSQL and
+also attempts to create a password-based `users` table, while the active
+Supabase project uses Firebase UID-based `profiles` and `community_profiles`.
+The live schema currently has no `courses`, `lessons`, `enrollments`,
+`motors`, `suppliers`, `origin_products`, `orders`, or `order_items`
+tables. Those legacy pages are therefore not integrated with the active schema.
+
+The PHP preview service has `GAIHP_PREVIEW_SAFE_MODE=true`. In that preview,
+`db.php` returns a clear HTTP 503 migration notice before any legacy DDL or
+business query executes. The production environment flag was not changed.
+Before enabling these routes, prepare and approve a PostgreSQL migration and
+Firebase UID-based ownership model for the required business tables. Do not
+introduce a second password-based user table.
+
+This means the PHP container itself is live and healthy, but the Academy,
+Motors, Origin Core and Shop workflows are not yet functionally integrated.
