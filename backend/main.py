@@ -5,14 +5,19 @@ an approved identity and data contract is implemented.
 """
 from __future__ import annotations
 
+import logging
 import os
 
+import psycopg
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.1.0"
+DATABASE_CONNECT_TIMEOUT_SECONDS = 2
+DATABASE_STATEMENT_TIMEOUT_MS = 2000
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="1989SHACK GAIHP API",
@@ -73,16 +78,50 @@ def version() -> dict[str, str]:
 
 
 def readiness_response() -> JSONResponse:
-    """Readiness fails closed until a verified database adapter exists."""
-    if not os.getenv("DATABASE_URL"):
-        reason = "DATABASE_URL is not configured; data-backed features are disabled."
-    else:
-        # A configured URL is not proof of connectivity. Do not report ready
-        # until an approved adapter can execute a real, bounded health query.
-        reason = "Database connectivity probe is not implemented yet."
+    """Verify PostgreSQL connectivity with a bounded, read-only query."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "ready": False,
+                "service": SERVICE_NAME,
+                "reason": "database_not_configured",
+            },
+        )
+
+    try:
+        # Bound both connection establishment and query execution. The server-
+        # side settings keep this probe read-only and prevent a stalled query
+        # from holding a readiness worker indefinitely.
+        with psycopg.connect(
+            database_url,
+            connect_timeout=DATABASE_CONNECT_TIMEOUT_SECONDS,
+            options=(
+                "-c default_transaction_read_only=on "
+                f"-c statement_timeout={DATABASE_STATEMENT_TIMEOUT_MS}"
+            ),
+        ) as connection:
+            row = connection.execute("SELECT 1").fetchone()
+            if row != (1,):
+                raise RuntimeError("Unexpected database probe result")
+    except Exception as exc:
+        # Never expose connection strings, hostnames, SQL errors, or credentials
+        # in a public health response or application log.
+        logger.warning("Database readiness probe failed (%s)", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "ready": False,
+                "service": SERVICE_NAME,
+                "reason": "database_unavailable",
+                "error_type": type(exc).__name__,
+            },
+        )
+
     return JSONResponse(
-        status_code=503,
-        content={"ready": False, "service": SERVICE_NAME, "reason": reason},
+        status_code=200,
+        content={"ready": True, "service": SERVICE_NAME},
     )
 
 
