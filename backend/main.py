@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.1.0"
 DATABASE_CONNECT_TIMEOUT_SECONDS = 2
+DATABASE_STATEMENT_TIMEOUT_MS = 2000
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
@@ -90,12 +91,16 @@ def readiness_response() -> JSONResponse:
         )
 
     try:
-        # A new short-lived connection avoids retaining idle probe connections.
-        # The server-side setting ensures this diagnostic cannot mutate data.
+        # Bound both connection establishment and query execution. The server-
+        # side settings keep this probe read-only and prevent a stalled query
+        # from holding a readiness worker indefinitely.
         with psycopg.connect(
             database_url,
             connect_timeout=DATABASE_CONNECT_TIMEOUT_SECONDS,
-            options="-c default_transaction_read_only=on",
+            options=(
+                "-c default_transaction_read_only=on "
+                f"-c statement_timeout={DATABASE_STATEMENT_TIMEOUT_MS}"
+            ),
         ) as connection:
             row = connection.execute("SELECT 1").fetchone()
             if row != (1,):
