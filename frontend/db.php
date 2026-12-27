@@ -8,38 +8,39 @@ if (getenv('GAIHP_PREVIEW_SAFE_MODE') === 'true') {
     http_response_code(503);
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
-    ?>
-    <!doctype html>
-    <html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Feature migration in progress — 1989 SHACK</title>
-        <style>
-            body{margin:0;min-height:100vh;display:grid;place-items:center;
-                background:#101820;color:#edf2f5;font-family:system-ui,sans-serif;padding:24px}
-            main{max-width:560px;padding:30px;border:1px solid #ffffff22;
-                border-radius:14px;background:#ffffff09}
-            a{color:#f0b429}
-        </style>
-    </head>
-    <body>
-        <main>
-            <h1>Feature migration in progress</h1>
-            <p>This legacy area uses an older user and database schema. It is
-               disabled in the preview while its Firebase identity and
-               Supabase data model are reviewed. No database schema changes
-               are made by this preview.</p>
-            <p><a href="index.php">Return to 1989 SHACK</a></p>
-        </main>
-    </body>
-    </html>
-    <?php
+    echo <<<'HTML'
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Feature migration in progress — 1989 SHACK</title>
+    <style>
+        body{margin:0;min-height:100vh;display:grid;place-items:center;
+            background:#101820;color:#edf2f5;font-family:system-ui,sans-serif;padding:24px}
+        main{max-width:560px;padding:30px;border:1px solid #ffffff22;
+            border-radius:14px;background:#ffffff09}
+        a{color:#f0b429}
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Feature migration in progress</h1>
+        <p>This legacy area uses an older user and database schema. It is
+           disabled in the preview while its Firebase identity and
+           Supabase data model are reviewed. No database schema changes
+           are made by this preview.</p>
+        <p><a href="index.php">Return to 1989 SHACK</a></p>
+    </main>
+</body>
+</html>
+HTML;
     exit;
 }
 
 // db.php - 1989 SHACK
 // PostgreSQL connection for Supabase, hosted on Render.
+
 
 <?php
 // --------------------------------------------------
