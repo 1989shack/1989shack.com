@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+!env.local.example
+node_modules
+web/node_modules
+web/dist
+backend/.venv
+**/__pycache__
+**/*.pyc
+uploads/*
+.DS_Store

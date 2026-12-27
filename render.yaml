@@ -1,7 +1,31 @@
 services:
-    - type: web
-    name: 1989shack-backend
-    env: docker
+  - type: web
+    name: 1989shack-gaihp-api-preview
+    runtime: docker
+    repo: https://github.com/1989shack/1989shack.com
+    branch: feature/gaihp-platform-foundation-20261227
     rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
     plan: free
     healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: GAIHP_CORS_ORIGINS
+        value: https://1989shackcom-git-feature-gaihp-97ab85-shacktimemoncos-projects.vercel.app
+
+  - type: web
+    name: 1989shack-gaihp-php-preview
+    runtime: docker
+    repo: https://github.com/1989shack/1989shack.com
+    branch: feature/gaihp-platform-foundation-20261227
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    healthCheckPath: /frontend/health.php
+    autoDeployTrigger: commit
+    envVars:
+      - key: GAIHP_PREVIEW_SAFE_MODE
+        value: "true"
