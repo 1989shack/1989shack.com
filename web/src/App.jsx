@@ -45,7 +45,7 @@ export default function App() {
           <a className="active" href="#overview">Overview</a>
           <a href="#services">Services</a>
           <a href="#architecture">Architecture</a>
-          <a href="/control-plane.html">Control plane</a>
+          <a href="/control-plane.html">Legacy control plane (API pending)</a>
         </nav>
       </header>
 
@@ -56,7 +56,7 @@ export default function App() {
           <p className="intro">A connected foundation for the 1989SHACK digital ecosystem — with each service in its proper role, securely integrated and independently deployable.</p>
           <div className="hero-actions">
             <a className="primary-action" href="#services">Explore platform</a>
-            <a className="secondary-action" href="/control-plane.html">Open control plane ↗</a>
+            <a className="secondary-action" href="/control-plane.html">Open legacy dashboard ↗</a>
           </div>
         </section>
 
@@ -68,7 +68,7 @@ export default function App() {
         </section>
 
         <section className="section" id="services">
-          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>These are implementation states, not claims that every external service is already connected.</p></div>
+          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>These are implementation states, not claims that every external service is already connected. The legacy control-plane screen is preserved for reference; its administrative actions are not yet wired to the versioned API.</p></div>
           <div className="service-grid">
             {services.map((service) => <article className="service-card" key={service.name}>
               <div className="service-top"><span className="service-dot" /><Status>{service.state}</Status></div>
