@@ -41,8 +41,6 @@ HTML;
 // db.php - 1989 SHACK
 // PostgreSQL connection for Supabase, hosted on Render.
 
-
-<?php
 // --------------------------------------------------
 // 1. READ DATABASE CONFIGURATION
 // --------------------------------------------------
