@@ -24,7 +24,7 @@ try {
     error_log('1989 SHACK admin authorization failed: ' . $e->getMessage());
 }
 
-if (!$isAdmin || !$pdo instanceof PDO) {
+if (!$isAdmin || !($pdo instanceof PDO)) {
     http_response_code($pdo instanceof PDO ? 403 : 503);
     ?>
     <!doctype html>
