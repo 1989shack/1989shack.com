@@ -46,3 +46,12 @@ CORS is disabled unless `GAIHP_CORS_ORIGINS` contains an explicit comma-separate
 - Web application package version: `0.1.0`.
 - Python API version: `0.1.0`.
 - Changes are developed on feature branches and validated by GitHub Actions before review.
+
+## PHP authorization status
+
+The legacy PHP admin page has been changed to fail closed unless the signed-in
+Firebase UID has an `admin` role in `public.user_roles`. The checked-in V12
+fresh-baseline migration does not create that table, and the repository does
+not yet establish an approved role-provisioning migration. Consequently, admin
+access remains unavailable until the owner reviews and approves the role
+schema. No database changes were applied as part of this preview foundation.
