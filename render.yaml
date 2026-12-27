@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: 1989shack-gaihp-api
+    name: 1989shack-gaihp-api-preview
     runtime: docker
     repo: https://github.com/1989shack/1989shack.com
     branch: feature/gaihp-platform-foundation-20261227
@@ -11,3 +11,6 @@ services:
     plan: free
     healthCheckPath: /health
     autoDeployTrigger: commit
+    envVars:
+      - key: GAIHP_CORS_ORIGINS
+        value: https://1989shackcom-git-feature-gaihp-97ab85-shacktimemoncos-projects.vercel.app
