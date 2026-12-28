@@ -156,10 +156,12 @@ def authenticated_headers(authorization: str | None) -> dict[str, str]:
 def ensure_supabase_success(response: httpx.Response, *, operation: str) -> Any:
     if response.status_code in (401, 403):
         raise HTTPException(status_code=response.status_code, detail=f"Supabase rejected the {operation}; verify Firebase trust and RLS permissions.")
+    if response.status_code == 404:
+        raise HTTPException(status_code=503, detail="BuilderHub marketplace schema is not installed in this environment.")
     if response.status_code >= 500:
         raise HTTPException(status_code=503, detail=f"Supabase is unavailable for the {operation}.")
     if response.status_code not in (200, 201, 204):
-        raise HTTPException(status_code=422, detail=f"The {operation} was rejected by the data policy.")
+        raise HTTPException(status_code=422, detail=f"The {operation} was rejected by data validation or row-level security.")
     try:
         return response.json() if response.status_code != 204 else None
     except ValueError:
