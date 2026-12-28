@@ -17,17 +17,69 @@ def test_versioned_health_has_service_identity():
     body = response.json()
     assert body["ok"] is True
     assert body["service"] == "1989shack-gaihp-api"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == "0.2.0"
 
 
 def test_version_endpoint_is_explicit():
     response = client.get("/api/v1/version")
     assert response.status_code == 200
-    assert response.json()["api_version"] == "0.1.0"
+    assert response.json()["api_version"] == "0.2.0"
 
 
-def test_readiness_fails_closed_without_database_contract(monkeypatch):
+def test_public_platform_catalog_reports_incomplete_dependencies(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
+    response = client.get("/api/v1/platform")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["platform"] == "GAIHP"
+    components = {item["id"]: item for item in body["components"]}
+    assert components["database"]["status"] == "not_configured"
+    assert components["identity"]["status"] == "not_configured"
+    assert components["control_plane"]["status"] == "disabled_pending_identity_and_rbac"
+    assert body["capabilities"]["authenticated_control_plane"] is False
+
+
+def test_service_catalog_is_machine_readable():
+    response = client.get("/api/v1/services")
+    assert response.status_code == 200
+    assert {item["id"] for item in response.json()["services"]} >= {
+        "origin_api", "public_web", "database", "identity", "control_plane"
+    }
+
+
+def test_readiness_fails_closed_without_database_and_identity(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     response = client.get("/api/v1/ready")
     assert response.status_code == 503
-    assert response.json()["ready"] is False
+    body = response.json()
+    assert body["ready"] is False
+    assert body["dependencies"]["database"]["status"] == "not_configured"
+    assert body["dependencies"]["identity"]["status"] == "not_implemented"
+
+
+def test_readiness_runs_a_bounded_read_only_database_probe(monkeypatch):
+    import main
+
+    class FakeConnection:
+        async def fetchval(self, query):
+            assert query == "SELECT 1"
+            return 1
+
+        async def close(self):
+            return None
+
+    async def fake_connect(**kwargs):
+        assert kwargs["timeout"] == 2.0
+        assert kwargs["command_timeout"] == 2.0
+        assert kwargs["ssl"] == "require"
+        return FakeConnection()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/test")
+    monkeypatch.setattr(main.asyncpg, "connect", fake_connect)
+    response = client.get("/api/v1/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body["dependencies"]["database"] == {"status": "connected", "ok": True}
+    assert body["dependencies"]["identity"]["status"] == "not_implemented"
+    assert "example.invalid" not in response.text
