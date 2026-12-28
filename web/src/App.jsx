@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 const services = [
-  { name: 'React application', role: 'Web experience', host: 'Vercel', state: 'Foundation' },
+  { name: 'React application', role: 'Public web experience', host: 'Render Static Site', state: 'Production build' },
   { name: 'PHP application', role: 'Legacy member and commerce pages', host: 'PHP-compatible host', state: 'Needs validation' },
-  { name: 'Python API', role: 'Versioned service API', host: 'Render', state: 'Foundation' },
+  { name: 'Python API', role: 'Public diagnostics API; data workflows not enabled', host: 'Render · Frankfurt', state: 'Health endpoint' },
   { name: 'Data and identity', role: 'Shared profiles and authentication', host: 'Supabase / Firebase', state: 'Integration pending' },
 ];
 
@@ -45,7 +45,6 @@ export default function App() {
           <a className="active" href="#overview">Overview</a>
           <a href="#services">Services</a>
           <a href="#architecture">Architecture</a>
-          <a href="/control-plane.html">Legacy control plane (API pending)</a>
         </nav>
       </header>
 
@@ -56,7 +55,6 @@ export default function App() {
           <p className="intro">A connected foundation for the 1989SHACK digital ecosystem — with each service in its proper role, securely integrated and independently deployable.</p>
           <div className="hero-actions">
             <a className="primary-action" href="#services">Explore platform</a>
-            <a className="secondary-action" href="/control-plane.html">Open legacy dashboard ↗</a>
           </div>
         </section>
 
@@ -68,7 +66,7 @@ export default function App() {
         </section>
 
         <section className="section" id="services">
-          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>These are implementation states, not claims that every external service is already connected. The legacy control-plane screen is preserved for reference; its administrative actions are not yet wired to the versioned API.</p></div>
+          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>The public site and diagnostics API are deployed independently. Account, data, commerce and administrative workflows remain disabled until their identity and authorization contracts are verified.</p></div>
           <div className="service-grid">
             {services.map((service) => <article className="service-card" key={service.name}>
               <div className="service-top"><span className="service-dot" /><Status>{service.state}</Status></div>
@@ -80,7 +78,7 @@ export default function App() {
         <section className="section architecture" id="architecture">
           <p className="eyebrow">INTEGRATION FLOW</p><h2>Built as a connected architecture</h2>
           <div className="flow">
-            <div className="flow-node"><strong>React + PHP</strong><small>User experiences</small></div>
+            <div className="flow-node"><strong>React public site</strong><small>Global web experience</small></div>
             <span className="flow-arrow">↕</span>
             <div className="flow-node"><strong>Python FastAPI</strong><small>Versioned API boundary</small></div>
             <span className="flow-arrow">↕</span>
@@ -95,7 +93,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer><strong>1989 SHACK</strong><span>We root and we rise together. Life Keeps Turning.</span><small>In Memory of Mommy.</small></footer>
+      <footer><strong>1989 SHACK</strong><span>We root and we rise together. Life Keeps Turning.</span></footer>
     </div>
   );
 }
