@@ -13,8 +13,13 @@ const fallbackServices = [
 const statusLabels = {
   operational: 'Operational',
   origin_configured: 'Origin configured',
+  connected: 'Connected',
+  data_api_configured_probe_pending: 'Data API configured; probe pending',
   connection_configured: 'Connection configured; probe pending',
   project_configured_verification_pending: 'Project configured; verification pending',
+  access_check_available_mutations_disabled: 'Access check available; actions disabled',
+  awaiting_valid_firebase_session: 'Awaiting verified Firebase session',
+  unauthorized_or_not_exposed: 'Unauthorized or not exposed',
   not_configured: 'Not configured',
   unavailable: 'Unavailable',
   disabled_pending_identity_and_rbac: 'Disabled pending identity and RBAC',
