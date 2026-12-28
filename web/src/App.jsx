@@ -2,37 +2,55 @@ import { useEffect, useState } from 'react';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-const services = [
-  { name: 'React application', role: 'Public web experience', host: 'Render Static Site', state: 'Production build' },
-  { name: 'PHP application', role: 'Legacy member and commerce pages', host: 'PHP-compatible host', state: 'Needs validation' },
-  { name: 'Python API', role: 'Public diagnostics API; data workflows not enabled', host: 'Render · Frankfurt', state: 'Health endpoint' },
-  { name: 'Data and identity', role: 'Shared profiles and authentication', host: 'Supabase / Firebase', state: 'Integration pending' },
+const fallbackServices = [
+  { id: 'web_public', name: 'Public web origin', role: 'React public experience', status: 'origin_configured' },
+  { id: 'origin_api', name: 'Origin Core API', role: 'Versioned platform API and diagnostics', status: 'operational' },
+  { id: 'database', name: 'Supabase PostgreSQL', role: 'Platform persistence and row-level authorization', status: 'not_configured' },
+  { id: 'identity', name: 'Firebase Authentication', role: 'Authoritative identity provider', status: 'not_configured' },
+  { id: 'control_plane', name: 'GAIHP Control Plane', role: 'Protected administration, policy and audit', status: 'disabled_pending_identity_and_rbac' },
 ];
+
+const statusLabels = {
+  operational: 'Operational',
+  origin_configured: 'Origin configured',
+  connection_configured: 'Connection configured; probe pending',
+  project_configured_verification_pending: 'Project configured; verification pending',
+  not_configured: 'Not configured',
+  unavailable: 'Unavailable',
+  disabled_pending_identity_and_rbac: 'Disabled pending identity and RBAC',
+};
 
 function Status({ children }) {
   return <span className="status">{children}</span>;
 }
 
 export default function App() {
-  const [api, setApi] = useState({ state: apiBase ? 'checking' : 'unconfigured', detail: apiBase ? 'Checking API…' : 'Set VITE_API_BASE_URL to connect the API.' });
+  const [api, setApi] = useState({ state: apiBase ? 'checking' : 'unconfigured', detail: apiBase ? 'Loading platform service catalog…' : 'Set VITE_API_BASE_URL to connect the API.' });
+  const [platform, setPlatform] = useState(null);
 
   useEffect(() => {
     if (!apiBase) return undefined;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5000);
-    fetch(`${apiBase}/health`, { signal: controller.signal, headers: { Accept: 'application/json' } })
+    fetch(`${apiBase}/api/v1/platform`, { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
       })
-      .then((data) => setApi({ state: data.ok ? 'online' : 'warning', detail: data.ok ? 'API health check passed.' : 'API returned an unhealthy response.' }))
-      .catch((error) => setApi({ state: 'offline', detail: error.name === 'AbortError' ? 'API health check timed out.' : 'API could not be reached from this deployment.' }))
+      .then((data) => {
+        if (data.platform !== 'GAIHP' || !Array.isArray(data.components)) throw new Error('Invalid platform catalog');
+        setPlatform(data);
+        setApi({ state: 'online', detail: `GAIHP ${data.api_version} catalog loaded from the origin API.` });
+      })
+      .catch((error) => setApi({ state: 'offline', detail: error.name === 'AbortError' ? 'Platform catalog request timed out.' : 'Platform catalog could not be loaded from this deployment.' }))
       .finally(() => window.clearTimeout(timeout));
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
     };
   }, []);
+
+  const services = platform?.components || fallbackServices;
 
   return (
     <div className="app-shell">
@@ -52,25 +70,25 @@ export default function App() {
         <section className="hero" id="overview">
           <p className="eyebrow">ONE COMPANY · ONE CONNECTED PLATFORM</p>
           <h1>Global Architecture<br /><span>Infrastructure Hosting Platform</span></h1>
-          <p className="intro">A connected foundation for the 1989SHACK digital ecosystem — with each service in its proper role, securely integrated and independently deployable.</p>
+          <p className="intro">The origin architecture for the 1989SHACK ecosystem — with live component status, explicit integration boundaries and protected operations.</p>
           <div className="hero-actions">
             <a className="primary-action" href="#services">Explore platform</a>
           </div>
         </section>
 
         <section className="summary-grid" aria-label="Platform summary">
-          <article className="summary-card"><span className="card-label">Platform</span><strong>GAIHP</strong><small>Unified architecture</small></article>
-          <article className="summary-card"><span className="card-label">Web experience</span><strong>React</strong><small>Vite application</small></article>
-          <article className="summary-card"><span className="card-label">Application layer</span><strong>PHP</strong><small>Existing member services</small></article>
-          <article className="summary-card"><span className="card-label">Service API</span><strong>Python</strong><small>FastAPI foundation</small></article>
+          <article className="summary-card"><span className="card-label">Platform</span><strong>GAIHP</strong><small>Origin-core foundation</small></article>
+          <article className="summary-card"><span className="card-label">Web experience</span><strong>React</strong><small>Public application</small></article>
+          <article className="summary-card"><span className="card-label">Identity</span><strong>Firebase</strong><small>Verification pending</small></article>
+          <article className="summary-card"><span className="card-label">Service API</span><strong>FastAPI</strong><small>Versioned origin API</small></article>
         </section>
 
         <section className="section" id="services">
-          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>The public site and diagnostics API are deployed independently. Account, data, commerce and administrative workflows remain disabled until their identity and authorization contracts are verified.</p></div>
+          <div className="section-heading"><div><p className="eyebrow">PLATFORM COMPONENTS</p><h2>One system. Clear service boundaries.</h2></div><p>The catalog is read from the origin API. Components marked not configured or disabled are not represented as working services; protected workflows stay unavailable until identity and authorization are verified.</p></div>
           <div className="service-grid">
-            {services.map((service) => <article className="service-card" key={service.name}>
-              <div className="service-top"><span className="service-dot" /><Status>{service.state}</Status></div>
-              <h3>{service.name}</h3><p>{service.role}</p><div className="host-label">HOST / PLATFORM</div><strong className="host-value">{service.host}</strong>
+            {services.map((service) => <article className="service-card" key={service.id || service.name}>
+              <div className="service-top"><span className="service-dot" /><Status>{statusLabels[service.status] || service.status}</Status></div>
+              <h3>{service.name}</h3><p>{service.role}</p><div className="host-label">COMPONENT ID</div><strong className="host-value">{service.id || 'catalog-fallback'}</strong>
             </article>)}
           </div>
         </section>
@@ -78,18 +96,18 @@ export default function App() {
         <section className="section architecture" id="architecture">
           <p className="eyebrow">INTEGRATION FLOW</p><h2>Built as a connected architecture</h2>
           <div className="flow">
-            <div className="flow-node"><strong>React public site</strong><small>Global web experience</small></div>
+            <div className="flow-node"><strong>Public web origin</strong><small>Global web experience</small></div>
             <span className="flow-arrow">↕</span>
-            <div className="flow-node"><strong>Python FastAPI</strong><small>Versioned API boundary</small></div>
+            <div className="flow-node"><strong>GAIHP Origin Core</strong><small>Versioned API and service catalog</small></div>
             <span className="flow-arrow">↕</span>
-            <div className="flow-node"><strong>Identity + Data</strong><small>Validated shared services</small></div>
+            <div className="flow-node"><strong>Identity + Data</strong><small>Verification and database readiness pending</small></div>
           </div>
-          <p className="architecture-note">Authentication provider alignment, database schema compatibility, production secrets and external-service credentials must be verified before enabling cross-service writes.</p>
+          <p className="architecture-note">The API reports database and identity readiness separately. Authenticated control-plane, business-data and orchestration capabilities remain disabled until server-side identity, RBAC, database policy and audit contracts pass acceptance.</p>
         </section>
 
         <section className="api-panel">
-          <div><p className="eyebrow">RUNTIME CONNECTIVITY</p><h2>API connection</h2><p>{api.detail}</p></div>
-          <span className={`api-indicator ${api.state}`}><i />{api.state === 'online' ? 'Connected' : api.state === 'checking' ? 'Checking' : api.state === 'unconfigured' ? 'Not configured' : 'Unavailable'}</span>
+          <div><p className="eyebrow">RUNTIME CONNECTIVITY</p><h2>Origin API catalog</h2><p>{api.detail}</p></div>
+          <span className={`api-indicator ${api.state}`}><i />{api.state === 'online' ? 'Catalog loaded' : api.state === 'checking' ? 'Checking' : api.state === 'unconfigured' ? 'Not configured' : 'Unavailable'}</span>
         </section>
       </main>
 
