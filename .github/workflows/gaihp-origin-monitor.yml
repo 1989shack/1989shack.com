@@ -1,0 +1,29 @@
+name: GAIHP Origin Monitoring
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gaihp-origin-monitor
+  cancel-in-progress: true
+
+jobs:
+  origin-health:
+    name: Verify production origins
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Origin Core liveness
+        run: |
+          curl --fail --silent --show-error --max-time 10 https://one989shack-gaihp-api.onrender.com/health
+      - name: Check versioned platform catalog
+        run: |
+          curl --fail --silent --show-error --max-time 10 https://one989shack-gaihp-api.onrender.com/api/v1/platform
+      - name: Check public web origin
+        run: |
+          curl --fail --silent --show-error --max-time 10 https://one989shack-gaihp-production.onrender.com/
