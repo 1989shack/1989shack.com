@@ -552,6 +552,27 @@ async def marketplace_my_profile(authorization: str | None = Header(default=None
     return rows[0] if isinstance(rows, list) and rows else None
 
 
+@app.get("/api/v1/marketplace/admin/projects", tags=["marketplace"])
+async def marketplace_admin_projects(authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    context = await user_context_from_token(authorization)
+    if not any(role in ("admin", "platform_operator") for role in context["roles"]):
+        raise HTTPException(status_code=403, detail="Marketplace moderation requires an assigned administrator role.")
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_get(
+            "/rest/v1/builderhub_projects",
+            headers=headers,
+            params={
+                "select": "id,title,category,project_type,description,location,budget,currency,duration,start_date,required_skills,status,created_at",
+                "order": "created_at.desc",
+                "limit": "200",
+            },
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Marketplace moderation data is unavailable.")
+    return ensure_supabase_success(response, operation="marketplace moderation read")
+
+
 @app.patch("/api/v1/marketplace/projects/{project_id}/status", tags=["marketplace"])
 async def marketplace_moderate_project(project_id: str, status: Literal["published", "closed", "removed"], authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
     context = await user_context_from_token(authorization)
