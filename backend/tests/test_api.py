@@ -33,7 +33,7 @@ def test_versioned_health_has_service_identity():
 def test_version_endpoint_is_explicit():
     response = client.get("/api/v1/version")
     assert response.status_code == 200
-    assert response.json()["api_version"] == "0.3.0"
+    assert response.json()["api_version"] == "0.4.0"
 
 
 def test_platform_catalog_reports_configured_boundaries(monkeypatch):
