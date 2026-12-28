@@ -529,6 +529,27 @@ async def marketplace_upsert_profile(payload: BuilderProfileUpsert, authorizatio
     return ensure_supabase_success(response, operation="profile save")
 
 
+@app.get("/api/v1/marketplace/me/profile", tags=["marketplace"])
+async def marketplace_my_profile(authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    await user_context_from_token(authorization)
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_get(
+            "/rest/v1/builderhub_profiles",
+            headers=headers,
+            params={
+                "select": "id,account_type,display_name,bio,location,skills,portfolio_url,avatar_url,is_public,updated_at",
+                "firebase_uid": f"eq.{uid}",
+                "limit": "1",
+            },
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Your profile is unavailable.")
+    rows = ensure_supabase_success(response, operation="owner profile read")
+    return rows[0] if isinstance(rows, list) and rows else None
+
+
 @app.patch("/api/v1/marketplace/projects/{project_id}/status", tags=["marketplace"])
 async def marketplace_moderate_project(project_id: str, status: Literal["published", "closed", "removed"], authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
     context = await user_context_from_token(authorization)
