@@ -56,3 +56,30 @@ def test_readiness_fails_closed_without_database_and_identity(monkeypatch):
     assert body["ready"] is False
     assert body["dependencies"]["database"]["status"] == "not_configured"
     assert body["dependencies"]["identity"]["status"] == "not_implemented"
+
+
+def test_readiness_runs_a_bounded_read_only_database_probe(monkeypatch):
+    import main
+
+    class FakeConnection:
+        async def fetchval(self, query):
+            assert query == "SELECT 1"
+            return 1
+
+        async def close(self):
+            return None
+
+    async def fake_connect(**kwargs):
+        assert kwargs["timeout"] == 2.0
+        assert kwargs["command_timeout"] == 2.0
+        assert kwargs["ssl"] == "require"
+        return FakeConnection()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/test")
+    monkeypatch.setattr(main.asyncpg, "connect", fake_connect)
+    response = client.get("/api/v1/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body["dependencies"]["database"] == {"status": "connected", "ok": True}
+    assert body["dependencies"]["identity"]["status"] == "not_implemented"
+    assert "example.invalid" not in response.text
