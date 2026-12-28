@@ -340,3 +340,28 @@ def test_marketplace_reports_missing_schema_as_staging_setup(monkeypatch):
     response = client.get("/api/v1/marketplace/projects")
     assert response.status_code == 503
     assert "schema is not installed" in response.json()["detail"]
+
+
+def test_marketplace_admin_queue_rejects_non_admin(monkeypatch):
+    marketplace_config(monkeypatch)
+    async def fake_context(authorization):
+        return {"authenticated": True, "roles": ["support"]}
+    monkeypatch.setattr(main, "user_context_from_token", fake_context)
+    response = client.get("/api/v1/marketplace/admin/projects", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 403
+
+
+def test_marketplace_admin_queue_returns_all_statuses_to_platform_operator(monkeypatch):
+    marketplace_config(monkeypatch)
+    async def fake_context(authorization):
+        return {"authenticated": True, "roles": ["platform_operator"]}
+    monkeypatch.setattr(main, "user_context_from_token", fake_context)
+    async def fake_get(path, *, headers, params=None):
+        assert path == "/rest/v1/builderhub_projects"
+        assert headers["Authorization"] == "Bearer test-token"
+        assert "status" not in params
+        return FakeResponse(200, [{"id": "p-3", "status": "closed"}])
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/marketplace/admin/projects", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200
+    assert response.json()[0]["status"] == "closed"
