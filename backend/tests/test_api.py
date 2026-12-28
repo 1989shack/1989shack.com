@@ -1,8 +1,18 @@
+import main
 from fastapi.testclient import TestClient
 
 from main import app
 
 client = TestClient(app)
+
+
+class FakeResponse:
+    def __init__(self, status_code, body):
+        self.status_code = status_code
+        self._body = body
+
+    def json(self):
+        return self._body
 
 
 def test_liveness_is_healthy():
@@ -17,69 +27,131 @@ def test_versioned_health_has_service_identity():
     body = response.json()
     assert body["ok"] is True
     assert body["service"] == "1989shack-gaihp-api"
-    assert body["version"] == "0.2.0"
+    assert body["version"] == "0.3.0"
 
 
 def test_version_endpoint_is_explicit():
     response = client.get("/api/v1/version")
     assert response.status_code == 200
-    assert response.json()["api_version"] == "0.2.0"
+    assert response.json()["api_version"] == "0.3.0"
 
 
-def test_public_platform_catalog_reports_incomplete_dependencies(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
+def test_platform_catalog_reports_configured_boundaries(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+    body = main.platform_catalog()
+    components = {item["id"]: item for item in body["components"]}
+    assert components["database"]["status"] == "data_api_configured_probe_pending"
+    assert components["identity"]["status"] == "project_configured_verification_pending"
+    assert components["control_plane"]["status"] == "access_check_available_mutations_disabled"
+    assert body["capabilities"]["control_plane_mutations"] is False
+
+
+def test_platform_endpoint_reports_live_data_probe(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+
+    async def fake_get(path, *, headers, params=None):
+        assert path == "/rest/v1/service_catalog"
+        assert headers["apikey"] == "sb_publishable_example"
+        assert params == {"select": "id", "limit": "1"}
+        return FakeResponse(200, [])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
     response = client.get("/api/v1/platform")
     assert response.status_code == 200
     body = response.json()
-    assert body["platform"] == "GAIHP"
-    components = {item["id"]: item for item in body["components"]}
-    assert components["database"]["status"] == "not_configured"
-    assert components["identity"]["status"] == "not_configured"
-    assert components["control_plane"]["status"] == "disabled_pending_identity_and_rbac"
-    assert body["capabilities"]["authenticated_control_plane"] is False
-
-
-def test_service_catalog_is_machine_readable():
-    response = client.get("/api/v1/services")
-    assert response.status_code == 200
-    assert {item["id"] for item in response.json()["services"]} >= {
-        "origin_api", "public_web", "database", "identity", "control_plane"
-    }
-
-
-def test_readiness_fails_closed_without_database_and_identity(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    response = client.get("/api/v1/ready")
-    assert response.status_code == 503
-    body = response.json()
-    assert body["ready"] is False
-    assert body["dependencies"]["database"]["status"] == "not_configured"
-    assert body["dependencies"]["identity"]["status"] == "not_implemented"
-
-
-def test_readiness_runs_a_bounded_read_only_database_probe(monkeypatch):
-    import main
-
-    class FakeConnection:
-        async def fetchval(self, query):
-            assert query == "SELECT 1"
-            return 1
-
-        async def close(self):
-            return None
-
-    async def fake_connect(**kwargs):
-        assert kwargs["timeout"] == 2.0
-        assert kwargs["command_timeout"] == 2.0
-        assert kwargs["ssl"] == "require"
-        return FakeConnection()
-
-    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/test")
-    monkeypatch.setattr(main.asyncpg, "connect", fake_connect)
-    response = client.get("/api/v1/ready")
-    assert response.status_code == 503
-    body = response.json()
     assert body["dependencies"]["database"] == {"status": "connected", "ok": True}
-    assert body["dependencies"]["identity"]["status"] == "not_implemented"
-    assert "example.invalid" not in response.text
+
+
+def test_readiness_fails_closed_until_firebase_session_is_verified(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+    monkeypatch.setattr(main, "IDENTITY_TOKEN_VERIFIED", False)
+
+    async def fake_get(path, *, headers, params=None):
+        return FakeResponse(200, [])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body["dependencies"]["database"]["status"] == "connected"
+    assert body["dependencies"]["identity"]["status"] == "awaiting_valid_firebase_session"
+
+
+def test_identity_endpoint_requires_bearer_token():
+    response = client.get("/api/v1/identity/me")
+    assert response.status_code == 401
+
+
+def test_identity_endpoint_requires_configuration(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_PUBLISHABLE_KEY", raising=False)
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+    response = client.get("/api/v1/identity/me", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 503
+
+
+def test_identity_context_uses_supabase_rls(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+    monkeypatch.setattr(main, "IDENTITY_TOKEN_VERIFIED", False)
+
+    async def fake_get(path, *, headers, params=None):
+        assert headers["Authorization"] == "Bearer test-token"
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [{
+                "firebase_uid": "firebase-user-123",
+                "email": "member@example.test",
+                "display_name": "Member",
+                "avatar_url": None,
+            }])
+        assert path.endswith("/user_roles")
+        return FakeResponse(200, [{"role": "platform_operator"}])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/identity/me", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["authenticated"] is True
+    assert body["firebase_uid"] == "firebase-user-123"
+    assert body["roles"] == ["platform_operator"]
+    assert main.IDENTITY_TOKEN_VERIFIED is True
+
+
+def test_control_plane_access_is_role_gated_and_read_only(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "customer"}])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/control-plane/access", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200
+    assert response.json()["allowed"] is False
+    assert response.json()["mutations_enabled"] is False
+
+
+def test_control_plane_operator_role_is_recognized(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "platform_operator"}])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/control-plane/access", headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200
+    assert response.json()["allowed"] is True
+    assert response.json()["mutations_enabled"] is False
