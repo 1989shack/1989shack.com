@@ -312,3 +312,21 @@ def test_marketplace_moderation_uses_rls_and_staff_role(monkeypatch):
     assert response.status_code == 200
     assert captured["payload"] == {"status": "removed"}
     assert captured["headers"]["Authorization"] == "Bearer test-token"
+
+
+def test_marketplace_profile_read_is_owner_scoped(monkeypatch):
+    marketplace_config(monkeypatch)
+    token = marketplace_firebase_token("builder-88")
+    async def fake_context(authorization):
+        return {"authenticated": True, "roles": []}
+    monkeypatch.setattr(main, "user_context_from_token", fake_context)
+    async def fake_get(path, *, headers, params=None):
+        assert path == "/rest/v1/builderhub_profiles"
+        assert headers["Authorization"] == f"Bearer {token}"
+        assert params["firebase_uid"] == "eq.builder-88"
+        assert "firebase_uid" not in params["select"]
+        return FakeResponse(200, [{"id": "profile-88", "display_name": "Builder 88"}])
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/marketplace/me/profile", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["id"] == "profile-88"
