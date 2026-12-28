@@ -330,3 +330,13 @@ def test_marketplace_profile_read_is_owner_scoped(monkeypatch):
     response = client.get("/api/v1/marketplace/me/profile", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert response.json()["id"] == "profile-88"
+
+
+def test_marketplace_reports_missing_schema_as_staging_setup(monkeypatch):
+    marketplace_config(monkeypatch)
+    async def fake_get(path, *, headers, params=None):
+        return FakeResponse(404, {"message": "relation not found"})
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/marketplace/projects")
+    assert response.status_code == 503
+    assert "schema is not installed" in response.json()["detail"]
