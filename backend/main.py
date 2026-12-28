@@ -498,7 +498,7 @@ async def marketplace_builders() -> Any:
     return ensure_supabase_success(response, operation="public builder directory read")
 
 
-@app.get("/api/v1/marketplace/builders/{firebase_uid}", tags=["marketplace"])
+@app.get("/api/v1/marketplace/builders/{profile_id}", tags=["marketplace"])
 async def marketplace_builder_detail(profile_id: str) -> Any:
     config = supabase_config()
     if not config:
