@@ -18,11 +18,11 @@ class FakeResponse:
         return self._body
 
 
-def firebase_token(uid="firebase-user-123"):
+def firebase_token(uid="firebase-user-123", project_id="shack-4649d"):
     claims = {
         "sub": uid,
-        "iss": "https://securetoken.google.com/shack-4649d",
-        "aud": "shack-4649d",
+        "iss": f"https://securetoken.google.com/{project_id}",
+        "aud": project_id,
         "exp": int(time.time()) + 3600,
     }
     segment = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
@@ -148,7 +148,7 @@ def test_project_creation_is_uid_scoped_and_rls_enforced(monkeypatch):
 
 def test_project_creation_rejects_invalid_firebase_claims(monkeypatch):
     config(monkeypatch)
-    token = firebase_token().replace("shack-4649d", "wrong-project")
+    token = firebase_token(project_id="wrong-project")
     response = client.post(
         "/api/v1/projects",
         headers={"Authorization": f"Bearer {token}"},
