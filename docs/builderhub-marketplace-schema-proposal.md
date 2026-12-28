@@ -48,7 +48,7 @@ create policy builderhub_projects_authenticated_read
     and (
       status = 'published'
       or owner_firebase_uid = (select auth.jwt() ->> 'sub')
-      or (select private.has_staff_access())
+      or exists (select 1 from public.user_roles r where r.firebase_uid = (select auth.jwt() ->> 'sub') and r.role in ('admin','platform_operator'))
     )
   );
 
@@ -74,7 +74,7 @@ create policy builderhub_projects_staff_update
   on public.builderhub_projects for update to authenticated
   using (
     (select private.is_firebase_identity())
-    and (select private.has_staff_access())
+    and exists (select 1 from public.user_roles r where r.firebase_uid = (select auth.jwt() ->> 'sub') and r.role in ('admin','platform_operator'))
   )
   with check (
     (select private.is_firebase_identity())
@@ -115,7 +115,7 @@ create policy builderhub_profiles_authenticated_read
     and (
       firebase_uid = (select auth.jwt() ->> 'sub')
       or (account_type = 'builder' and is_public = true)
-      or (select private.has_staff_access())
+
     )
   );
 
