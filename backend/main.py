@@ -1,30 +1,34 @@
 """1989SHACK GAIHP origin-core API.
 
-Public catalog and health are anonymous/read-only. Identity context is resolved
-by forwarding Firebase ID tokens to Supabase Data API, where the configured
-Firebase third-party trust and row-level security policies validate the token.
-No service-role key or privileged database credential is used.
+Public catalog and health are anonymous/read-only. Firebase ID tokens are
+forwarded to Supabase Data API, where third-party trust and RLS validate them.
+Business operations are narrowly scoped to caller-owned projects and support
+tickets. No service-role key or privileged database credential is used.
 """
 from __future__ import annotations
 
+import base64
+import json
 import os
+import time
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 SERVICE_NAME = "1989shack-gaihp-api"
-API_VERSION = "0.3.0"
+API_VERSION = "0.4.0"
 IDENTITY_TOKEN_VERIFIED = False
 
 app = FastAPI(
     title="1989SHACK GAIHP Origin Core API",
     version=API_VERSION,
     description=(
-        "GAIHP platform catalog, Supabase Data API readiness and Firebase "
-        "identity context. Administrative mutations remain disabled."
+        "GAIHP platform catalog, Firebase identity context, caller-scoped "
+        "business operations and protected control-plane access checks."
     ),
     docs_url="/api/docs",
     redoc_url=None,
@@ -40,10 +44,20 @@ if allowed_origins:
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
         allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
     )
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class SupportTicketCreate(BaseModel):
+    subject: str = Field(min_length=3, max_length=180)
+    initial_message: str = Field(min_length=5, max_length=10000)
 
 
 def supabase_config() -> tuple[str, str] | None:
@@ -68,6 +82,77 @@ async def supabase_get(
         return await client.get(f"{base_url}{path}", headers=headers, params=params)
 
 
+async def supabase_post(
+    path: str,
+    *,
+    headers: dict[str, str],
+    params: dict[str, str] | None = None,
+    payload: dict[str, Any],
+) -> httpx.Response:
+    config = supabase_config()
+    if not config:
+        raise RuntimeError("Supabase Data API is not configured.")
+    base_url, _ = config
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
+        return await client.post(
+            f"{base_url}{path}",
+            headers=headers,
+            params=params,
+            json=payload,
+        )
+
+
+def firebase_uid_from_token(authorization: str | None) -> str:
+    """Extract a candidate UID; Supabase cryptographically validates the token.
+
+    This decode is deliberately NOT treated as authentication. The token is
+    forwarded unchanged to Supabase and the database RLS policy must validate
+    its signature, issuer, audience, role and UID before any write can succeed.
+    """
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
+    token = authorization.split(" ", 1)[1].strip()
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise HTTPException(status_code=401, detail="A valid Firebase ID token is required.")
+    try:
+        payload_segment = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload_segment.encode("ascii")))
+    except (ValueError, UnicodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=401, detail="A valid Firebase ID token is required.")
+    project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    uid = claims.get("sub") if isinstance(claims, dict) else None
+    issuer = claims.get("iss") if isinstance(claims, dict) else None
+    audience = claims.get("aud") if isinstance(claims, dict) else None
+    expiry = claims.get("exp") if isinstance(claims, dict) else None
+    if (
+        not project_id
+        or not isinstance(uid, str)
+        or not 1 <= len(uid) <= 128
+        or issuer != f"https://securetoken.google.com/{project_id}"
+        or audience != project_id
+        or not isinstance(expiry, (int, float))
+        or expiry <= time.time()
+    ):
+        raise HTTPException(status_code=401, detail="Firebase token claims are invalid.")
+    return uid
+
+
+def authenticated_headers(authorization: str | None) -> dict[str, str]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
+    config = supabase_config()
+    if not config or not os.getenv("FIREBASE_PROJECT_ID", "").strip():
+        raise HTTPException(status_code=503, detail="Identity integration is not configured.")
+    _, publishable_key = config
+    return {
+        "apikey": publishable_key,
+        "Authorization": authorization,
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+
+
 def platform_catalog() -> dict[str, Any]:
     """Return public-safe component state without environment values or secrets."""
     config = supabase_config()
@@ -81,40 +166,13 @@ def platform_catalog() -> dict[str, Any]:
         "environment": os.getenv("GAIHP_ENVIRONMENT", "unconfigured"),
         "public_origin": public_origin or None,
         "components": [
-            {
-                "id": "origin_api",
-                "name": "Origin Core API",
-                "role": "Versioned platform API and public diagnostics",
-                "status": "operational",
-            },
-            {
-                "id": "public_web",
-                "name": "Public web origin",
-                "role": "1989shack.com React experience",
-                "status": "origin_configured" if public_origin else "not_configured",
-            },
-            {
-                "id": "database",
-                "name": "Supabase PostgreSQL",
-                "role": "Platform persistence and row-level authorization",
-                "status": "data_api_configured_probe_pending" if config else "not_configured",
-            },
-            {
-                "id": "identity",
-                "name": "Firebase Authentication",
-                "role": "Authoritative identity provider; validated by Supabase third-party trust",
-                "status": (
-                    "project_configured_verification_pending"
-                    if firebase_project_configured
-                    else "not_configured"
-                ),
-            },
-            {
-                "id": "control_plane",
-                "name": "GAIHP Control Plane",
-                "role": "Protected administration, policy and audit",
-                "status": "access_check_available_mutations_disabled",
-            },
+            {"id": "origin_api", "name": "Origin Core API", "role": "Versioned platform API and public diagnostics", "status": "operational"},
+            {"id": "public_web", "name": "Public web origin", "role": "1989shack.com React experience", "status": "origin_configured" if public_origin else "not_configured"},
+            {"id": "database", "name": "Supabase PostgreSQL", "role": "Platform persistence and row-level authorization", "status": "data_api_configured_probe_pending" if config else "not_configured"},
+            {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "project_configured_verification_pending" if firebase_project_configured else "not_configured"},
+            {"id": "control_plane", "name": "GAIHP Control Plane", "role": "Protected administration, policy and audit", "status": "access_check_available_mutations_disabled"},
+            {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured else "not_configured"},
+            {"id": "orchestration", "name": "Service orchestration", "role": "Service lifecycle, health supervision and recovery", "status": "monitoring_and_lifecycle_setup_pending"},
         ],
         "capabilities": {
             "public_catalog": True,
@@ -124,8 +182,10 @@ def platform_catalog() -> dict[str, Any]:
             "authenticated_identity_context": True,
             "control_plane_access_check": True,
             "control_plane_mutations": False,
-            "business_data_operations": False,
+            "business_data_operations": bool(config and firebase_project_configured),
             "service_orchestration": False,
+            "caller_scoped_projects": True,
+            "caller_scoped_support_tickets": True,
         },
     }
 
@@ -154,19 +214,7 @@ async def database_probe() -> dict[str, Any]:
 async def user_context_from_token(authorization: str | None) -> dict[str, Any]:
     """Let Supabase validate the Firebase token and enforce self-only RLS."""
     global IDENTITY_TOKEN_VERIFIED
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
-
-    config = supabase_config()
-    if not config or not os.getenv("FIREBASE_PROJECT_ID", "").strip():
-        raise HTTPException(status_code=503, detail="Identity integration is not configured.")
-
-    _, publishable_key = config
-    headers = {
-        "apikey": publishable_key,
-        "Authorization": authorization,
-        "Accept": "application/json",
-    }
+    headers = authenticated_headers(authorization)
     try:
         profile_response = await supabase_get(
             "/rest/v1/profiles",
@@ -182,10 +230,7 @@ async def user_context_from_token(authorization: str | None) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail="Identity provider is unavailable.")
 
     if profile_response.status_code in (401, 403) or roles_response.status_code in (401, 403):
-        raise HTTPException(
-            status_code=401,
-            detail="Firebase session was not accepted by Supabase. Check the project trust and authenticated role claim.",
-        )
+        raise HTTPException(status_code=401, detail="Firebase session was not accepted by Supabase.")
     if profile_response.status_code != 200 or roles_response.status_code != 200:
         raise HTTPException(status_code=503, detail="Identity data could not be read.")
 
@@ -213,22 +258,27 @@ async def user_context_from_token(authorization: str | None) -> dict[str, Any]:
     }
 
 
+def ensure_supabase_success(response: httpx.Response, *, operation: str) -> Any:
+    if response.status_code in (401, 403):
+        status = 401 if response.status_code == 401 else 403
+        raise HTTPException(status_code=status, detail=f"Supabase rejected the {operation}; verify Firebase trust and RLS permissions.")
+    if response.status_code >= 500:
+        raise HTTPException(status_code=503, detail=f"Supabase is unavailable for the {operation}.")
+    if response.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=422, detail=f"The {operation} was rejected by the data policy.")
+    try:
+        return response.json() if response.status_code != 204 else None
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Supabase returned an invalid response.")
+
+
 @app.get("/", tags=["diagnostics"])
 def home() -> dict[str, Any]:
-    return {
-        "status": "live",
-        "platform": "GAIHP",
-        "service": SERVICE_NAME,
-        "api_version": API_VERSION,
-        "catalog": "/api/v1/platform",
-        "health": "/api/v1/health",
-        "readiness": "/api/v1/ready",
-    }
+    return {"status": "live", "platform": "GAIHP", "service": SERVICE_NAME, "api_version": API_VERSION, "catalog": "/api/v1/platform", "health": "/api/v1/health", "readiness": "/api/v1/ready"}
 
 
 @app.get("/health", tags=["diagnostics"])
 def health() -> dict[str, bool]:
-    """Liveness: confirms only that the process can serve requests."""
     return {"ok": True}
 
 
@@ -239,16 +289,11 @@ def api_health() -> dict[str, Any]:
 
 @app.get("/api/v1/version", tags=["diagnostics"])
 def version() -> dict[str, str]:
-    return {
-        "service": SERVICE_NAME,
-        "api_version": API_VERSION,
-        "release": os.getenv("GAIHP_RELEASE", "unreleased"),
-    }
+    return {"service": SERVICE_NAME, "api_version": API_VERSION, "release": os.getenv("GAIHP_RELEASE", "unreleased")}
 
 
 @app.get("/api/v1/platform", tags=["platform"])
 async def platform() -> dict[str, Any]:
-    """Live public-safe platform inventory with a bounded data API probe."""
     catalog = platform_catalog()
     database = await database_probe()
     for component in catalog["components"]:
@@ -261,51 +306,96 @@ async def platform() -> dict[str, Any]:
 @app.get("/api/v1/services", tags=["platform"])
 async def services() -> dict[str, Any]:
     catalog = await platform()
-    return {
-        "platform": catalog["platform"],
-        "api_version": catalog["api_version"],
-        "services": catalog["components"],
-    }
+    return {"platform": catalog["platform"], "api_version": catalog["api_version"], "services": catalog["components"]}
 
 
 @app.get("/api/v1/identity/me", tags=["identity"])
-async def identity_me(
-    authorization: str | None = Header(default=None, alias="Authorization"),
-) -> dict[str, Any]:
-    """Return only the caller's profile and roles under Supabase RLS."""
+async def identity_me(authorization: str | None = Header(default=None, alias="Authorization")) -> dict[str, Any]:
     return await user_context_from_token(authorization)
 
 
+@app.get("/api/v1/projects", tags=["business-operations"])
+async def list_projects(authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_get(
+            "/rest/v1/client_projects",
+            headers=headers,
+            params={"select": "id,name,description,status,created_at,updated_at", "order": "created_at.desc", "limit": "100"},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Project data is unavailable.")
+    return ensure_supabase_success(response, operation="project read")
+
+
+@app.post("/api/v1/projects", status_code=201, tags=["business-operations"])
+async def create_project(payload: ProjectCreate, authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    headers["Prefer"] = "return=representation"
+    try:
+        response = await supabase_post(
+            "/rest/v1/client_projects",
+            headers=headers,
+            params={"select": "id,name,description,status,created_at,updated_at"},
+            payload={"owner_firebase_uid": uid, "name": payload.name.strip(), "description": payload.description},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Project data is unavailable.")
+    return ensure_supabase_success(response, operation="project creation")
+
+
+@app.get("/api/v1/support/tickets", tags=["business-operations"])
+async def list_support_tickets(authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_get(
+            "/rest/v1/support_tickets",
+            headers=headers,
+            params={"select": "id,subject,status,priority,created_at,updated_at", "order": "created_at.desc", "limit": "100"},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Support data is unavailable.")
+    return ensure_supabase_success(response, operation="support ticket read")
+
+
+@app.post("/api/v1/support/tickets", status_code=201, tags=["business-operations"])
+async def create_support_ticket(payload: SupportTicketCreate, authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    headers["Prefer"] = "return=representation"
+    try:
+        response = await supabase_post(
+            "/rest/v1/support_tickets",
+            headers=headers,
+            params={"select": "id,subject,status,priority,created_at,updated_at"},
+            payload={
+                "customer_firebase_uid": uid,
+                "subject": payload.subject.strip(),
+                "initial_message": payload.initial_message.strip(),
+                "status": "open",
+                "priority": "normal",
+                "assigned_to_firebase_uid": None,
+            },
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Support data is unavailable.")
+    return ensure_supabase_success(response, operation="support ticket creation")
+
+
 @app.get("/api/v1/control-plane/access", tags=["control-plane"])
-async def control_plane_access(
-    authorization: str | None = Header(default=None, alias="Authorization"),
-) -> dict[str, Any]:
-    """Read-only operator access check; no privileged mutation is exposed."""
+async def control_plane_access(authorization: str | None = Header(default=None, alias="Authorization")) -> dict[str, Any]:
     context = await user_context_from_token(authorization)
     required_roles = ["admin", "platform_operator"]
     allowed = any(role in required_roles for role in context["roles"])
-    return {
-        "allowed": allowed,
-        "required_roles": required_roles,
-        "roles": context["roles"],
-        "mutations_enabled": False,
-    }
+    return {"allowed": allowed, "required_roles": required_roles, "roles": context["roles"], "mutations_enabled": False}
 
 
 async def readiness_response() -> JSONResponse:
-    """Ready only after data connectivity and a valid Firebase session are proven."""
     database = await database_probe()
-    identity_configured = bool(
-        supabase_config() and os.getenv("FIREBASE_PROJECT_ID", "").strip()
-    )
+    identity_configured = bool(supabase_config() and os.getenv("FIREBASE_PROJECT_ID", "").strip())
     identity = {
-        "status": (
-            "verified"
-            if IDENTITY_TOKEN_VERIFIED
-            else "awaiting_valid_firebase_session"
-            if identity_configured
-            else "not_configured"
-        ),
+        "status": "verified" if IDENTITY_TOKEN_VERIFIED else "awaiting_valid_firebase_session" if identity_configured else "not_configured",
         "ok": IDENTITY_TOKEN_VERIFIED,
         "provider": "firebase_via_supabase_third_party_auth",
     }
@@ -314,11 +404,7 @@ async def readiness_response() -> JSONResponse:
         "ready": ready,
         "service": SERVICE_NAME,
         "dependencies": {"database": database, "identity": identity},
-        "disabled_capabilities": [
-            "control_plane_mutations",
-            "business_data_operations",
-            "service_orchestration",
-        ],
+        "disabled_capabilities": ["control_plane_mutations", "service_orchestration"],
     }
     return JSONResponse(status_code=200 if ready else 503, content=body)
 
