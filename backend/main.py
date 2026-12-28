@@ -132,7 +132,10 @@ async def database_probe() -> dict[str, Any]:
         return {"status": "unavailable", "ok": False}
     finally:
         if connection is not None:
-            await connection.close()
+            try:
+                await connection.close()
+            except Exception:
+                pass
 
 
 @app.get("/", tags=["diagnostics"])
