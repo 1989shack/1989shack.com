@@ -7,16 +7,20 @@ No service-role key or privileged database credential is used.
 """
 from __future__ import annotations
 
+import base64
+import json
 import os
-from typing import Any
+import time
+from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 SERVICE_NAME = "1989shack-gaihp-api"
-API_VERSION = "0.3.0"
+API_VERSION = "0.4.0"
 IDENTITY_TOKEN_VERIFIED = False
 
 app = FastAPI(
@@ -40,7 +44,7 @@ if allowed_origins:
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "HEAD", "OPTIONS"],
         allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
     )
@@ -67,6 +71,99 @@ async def supabase_get(
     async with httpx.AsyncClient(timeout=httpx.Timeout(3.0, connect=2.0)) as client:
         return await client.get(f"{base_url}{path}", headers=headers, params=params)
 
+
+
+async def supabase_post(path: str, *, headers: dict[str, str], params: dict[str, str] | None = None, payload: dict[str, Any]) -> httpx.Response:
+    config = supabase_config()
+    if not config:
+        raise RuntimeError("Supabase Data API is not configured.")
+    base_url, _ = config
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
+        return await client.post(f"{base_url}{path}", headers=headers, params=params, json=payload)
+
+
+async def supabase_patch(path: str, *, headers: dict[str, str], params: dict[str, str] | None = None, payload: dict[str, Any]) -> httpx.Response:
+    config = supabase_config()
+    if not config:
+        raise RuntimeError("Supabase Data API is not configured.")
+    base_url, _ = config
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
+        return await client.patch(f"{base_url}{path}", headers=headers, params=params, json=payload)
+
+
+class MarketplaceProjectCreate(BaseModel):
+    title: str = Field(min_length=5, max_length=120)
+    category: str = Field(min_length=2, max_length=60)
+    project_type: str = Field(min_length=2, max_length=40)
+    description: str = Field(min_length=20, max_length=3000)
+    location: str = Field(min_length=2, max_length=120)
+    budget: float = Field(gt=0, le=100000000)
+    currency: Literal["USD", "LRD"] = "USD"
+    start_date: str | None = Field(default=None, max_length=10)
+    duration: str = Field(min_length=2, max_length=60)
+    required_skills: list[str] = Field(default_factory=list, max_length=20)
+    requirements: str | None = Field(default=None, max_length=2000)
+
+
+class BuilderProfileUpsert(BaseModel):
+    account_type: Literal["builder", "client"]
+    display_name: str = Field(min_length=2, max_length=100)
+    bio: str | None = Field(default=None, max_length=1200)
+    location: str | None = Field(default=None, max_length=120)
+    skills: list[str] = Field(default_factory=list, max_length=30)
+    portfolio_url: str | None = Field(default=None, max_length=500)
+    avatar_url: str | None = Field(default=None, max_length=500)
+    is_public: bool = True
+
+
+def firebase_uid_from_token(authorization: str | None) -> str:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
+    token = authorization.split(" ", 1)[1].strip()
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise HTTPException(status_code=401, detail="A valid Firebase ID token is required.")
+    try:
+        segment = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(segment.encode("ascii")))
+    except (ValueError, UnicodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=401, detail="A valid Firebase ID token is required.")
+    project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    uid = claims.get("sub") if isinstance(claims, dict) else None
+    if (
+        not project_id
+        or not isinstance(uid, str)
+        or not 1 <= len(uid) <= 128
+        or claims.get("iss") != f"https://securetoken.google.com/{project_id}"
+        or claims.get("aud") != project_id
+        or not isinstance(claims.get("exp"), (int, float))
+        or claims["exp"] <= time.time()
+    ):
+        raise HTTPException(status_code=401, detail="Firebase token claims are invalid.")
+    return uid
+
+
+def authenticated_headers(authorization: str | None) -> dict[str, str]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
+    config = supabase_config()
+    if not config or not os.getenv("FIREBASE_PROJECT_ID", "").strip():
+        raise HTTPException(status_code=503, detail="Identity integration is not configured.")
+    _, publishable_key = config
+    return {"apikey": publishable_key, "Authorization": authorization, "Accept": "application/json", "Content-Type": "application/json"}
+
+
+def ensure_supabase_success(response: httpx.Response, *, operation: str) -> Any:
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=response.status_code, detail=f"Supabase rejected the {operation}; verify Firebase trust and RLS permissions.")
+    if response.status_code >= 500:
+        raise HTTPException(status_code=503, detail=f"Supabase is unavailable for the {operation}.")
+    if response.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=422, detail=f"The {operation} was rejected by the data policy.")
+    try:
+        return response.json() if response.status_code != 204 else None
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Supabase returned an invalid response.")
 
 def platform_catalog() -> dict[str, Any]:
     """Return public-safe component state without environment values or secrets."""
@@ -321,6 +418,132 @@ async def readiness_response() -> JSONResponse:
         ],
     }
     return JSONResponse(status_code=200 if ready else 503, content=body)
+
+
+@app.get("/api/v1/marketplace/projects", tags=["marketplace"])
+async def marketplace_projects() -> Any:
+    """Public directory: only rows published by the marketplace policy are visible."""
+    config = supabase_config()
+    if not config:
+        raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
+    _, publishable_key = config
+    try:
+        response = await supabase_get(
+            "/rest/v1/builderhub_projects",
+            headers={"apikey": publishable_key, "Accept": "application/json"},
+            params={"select": "id,owner_firebase_uid,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "status": "eq.published", "order": "created_at.desc", "limit": "100"},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Marketplace projects are unavailable.")
+    return ensure_supabase_success(response, operation="public marketplace read")
+
+
+@app.get("/api/v1/marketplace/projects/{project_id}", tags=["marketplace"])
+async def marketplace_project_detail(project_id: str) -> Any:
+    config = supabase_config()
+    if not config:
+        raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
+    _, publishable_key = config
+    try:
+        response = await supabase_get(
+            "/rest/v1/builderhub_projects",
+            headers={"apikey": publishable_key, "Accept": "application/json"},
+            params={"select": "id,owner_firebase_uid,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "id": f"eq.{project_id}", "status": "eq.published", "limit": "1"},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Marketplace project is unavailable.")
+    rows = ensure_supabase_success(response, operation="marketplace project read")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Published project not found.")
+    return rows[0]
+
+
+@app.post("/api/v1/marketplace/projects", status_code=201, tags=["marketplace"])
+async def marketplace_create_project(payload: MarketplaceProjectCreate, authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    await user_context_from_token(authorization)
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    headers["Prefer"] = "return=representation"
+    body = payload.model_dump()
+    body.update({"owner_firebase_uid": uid, "status": "published"})
+    try:
+        response = await supabase_post("/rest/v1/builderhub_projects", headers=headers, params={"select": "id,title,status,created_at"}, payload=body)
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Project publishing is unavailable.")
+    return ensure_supabase_success(response, operation="marketplace project creation")
+
+
+@app.get("/api/v1/marketplace/me/projects", tags=["marketplace"])
+async def marketplace_my_projects(authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    await user_context_from_token(authorization)
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_get("/rest/v1/builderhub_projects", headers=headers, params={"select": "id,title,category,location,budget,currency,status,created_at", "owner_firebase_uid": f"eq.{uid}", "order": "created_at.desc", "limit": "100"})
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Your projects are unavailable.")
+    return ensure_supabase_success(response, operation="owner project read")
+
+
+@app.get("/api/v1/marketplace/builders", tags=["marketplace"])
+async def marketplace_builders() -> Any:
+    config = supabase_config()
+    if not config:
+        raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
+    _, publishable_key = config
+    try:
+        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "account_type": "eq.builder", "is_public": "eq.true", "order": "updated_at.desc", "limit": "100"})
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Builder directory is unavailable.")
+    return ensure_supabase_success(response, operation="public builder directory read")
+
+
+@app.get("/api/v1/marketplace/builders/{firebase_uid}", tags=["marketplace"])
+async def marketplace_builder_detail(firebase_uid: str) -> Any:
+    config = supabase_config()
+    if not config:
+        raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
+    _, publishable_key = config
+    try:
+        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "firebase_uid": f"eq.{firebase_uid}", "account_type": "eq.builder", "is_public": "eq.true", "limit": "1"})
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Builder profile is unavailable.")
+    rows = ensure_supabase_success(response, operation="public builder profile read")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Public builder profile not found.")
+    return rows[0]
+
+
+@app.post("/api/v1/marketplace/profile", status_code=200, tags=["marketplace"])
+async def marketplace_upsert_profile(payload: BuilderProfileUpsert, authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    await user_context_from_token(authorization)
+    uid = firebase_uid_from_token(authorization)
+    headers = authenticated_headers(authorization)
+    headers["Prefer"] = "resolution=merge-duplicates,return=representation"
+    body = payload.model_dump()
+    body.update({"firebase_uid": uid})
+    try:
+        response = await supabase_post("/rest/v1/builderhub_profiles", headers=headers, params={"on_conflict": "firebase_uid", "select": "firebase_uid,account_type,display_name,is_public,updated_at"}, payload=body)
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Profile saving is unavailable.")
+    return ensure_supabase_success(response, operation="profile save")
+
+
+@app.patch("/api/v1/marketplace/projects/{project_id}/status", tags=["marketplace"])
+async def marketplace_moderate_project(project_id: str, status: Literal["published", "closed", "removed"], authorization: str | None = Header(default=None, alias="Authorization")) -> Any:
+    context = await user_context_from_token(authorization)
+    if not any(role in ("admin", "platform_operator") for role in context["roles"]):
+        raise HTTPException(status_code=403, detail="Marketplace moderation requires an assigned administrator role.")
+    headers = authenticated_headers(authorization)
+    headers["Prefer"] = "return=representation"
+    try:
+        response = await supabase_patch("/rest/v1/builderhub_projects", headers=headers, params={"id": f"eq.{project_id}", "select": "id,title,status,updated_at"}, payload={"status": status})
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Marketplace moderation is unavailable.")
+    rows = ensure_supabase_success(response, operation="marketplace moderation")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Project not found or not accessible.")
+    return rows[0]
 
 
 @app.get("/ready", tags=["diagnostics"])
