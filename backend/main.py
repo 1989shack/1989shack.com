@@ -431,7 +431,7 @@ async def marketplace_projects() -> Any:
         response = await supabase_get(
             "/rest/v1/builderhub_projects",
             headers={"apikey": publishable_key, "Accept": "application/json"},
-            params={"select": "id,owner_firebase_uid,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "status": "eq.published", "order": "created_at.desc", "limit": "100"},
+            params={"select": "id,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "status": "eq.published", "order": "created_at.desc", "limit": "100"},
         )
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Marketplace projects are unavailable.")
@@ -492,20 +492,20 @@ async def marketplace_builders() -> Any:
         raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
     _, publishable_key = config
     try:
-        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "account_type": "eq.builder", "is_public": "eq.true", "order": "updated_at.desc", "limit": "100"})
+        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "id,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "account_type": "eq.builder", "is_public": "eq.true", "order": "updated_at.desc", "limit": "100"})
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Builder directory is unavailable.")
     return ensure_supabase_success(response, operation="public builder directory read")
 
 
 @app.get("/api/v1/marketplace/builders/{firebase_uid}", tags=["marketplace"])
-async def marketplace_builder_detail(firebase_uid: str) -> Any:
+async def marketplace_builder_detail(profile_id: str) -> Any:
     config = supabase_config()
     if not config:
         raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
     _, publishable_key = config
     try:
-        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "firebase_uid": f"eq.{firebase_uid}", "account_type": "eq.builder", "is_public": "eq.true", "limit": "1"})
+        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "id": f"eq.{profile_id}", "account_type": "eq.builder", "is_public": "eq.true", "limit": "1"})
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Builder profile is unavailable.")
     rows = ensure_supabase_success(response, operation="public builder profile read")
@@ -523,7 +523,7 @@ async def marketplace_upsert_profile(payload: BuilderProfileUpsert, authorizatio
     body = payload.model_dump()
     body.update({"firebase_uid": uid})
     try:
-        response = await supabase_post("/rest/v1/builderhub_profiles", headers=headers, params={"on_conflict": "firebase_uid", "select": "firebase_uid,account_type,display_name,is_public,updated_at"}, payload=body)
+        response = await supabase_post("/rest/v1/builderhub_profiles", headers=headers, params={"on_conflict": "firebase_uid", "select": "id,account_type,display_name,is_public,updated_at"}, payload=body)
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Profile saving is unavailable.")
     return ensure_supabase_success(response, operation="profile save")
