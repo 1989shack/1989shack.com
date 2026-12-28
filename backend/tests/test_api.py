@@ -276,11 +276,11 @@ def test_marketplace_builder_directory_is_public_and_filtered(monkeypatch):
         assert path == "/rest/v1/builderhub_profiles"
         assert params["account_type"] == "eq.builder"
         assert params["is_public"] == "eq.true"
-        return FakeResponse(200, [{"firebase_uid": "builder-77", "display_name": "Builder 77"}])
+        return FakeResponse(200, [{"id": "profile-77", "display_name": "Builder 77"}])
     monkeypatch.setattr(main, "supabase_get", fake_get)
     response = client.get("/api/v1/marketplace/builders")
     assert response.status_code == 200
-    assert response.json()[0]["firebase_uid"] == "builder-77"
+    assert response.json()[0]["id"] == "profile-77"
 
 
 def test_marketplace_moderation_requires_staff_role(monkeypatch):
