@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const firebaseApiKey = import.meta.env.VITE_FIREBASE_WEB_API_KEY || '';
+const firebaseProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'shack-4649d';
 
 const fallbackServices = [
   { id: 'web_public', name: 'Public web origin', role: 'React public experience', status: 'origin_configured' },
@@ -32,6 +34,16 @@ function Status({ children }) {
 export default function App() {
   const [api, setApi] = useState({ state: apiBase ? 'checking' : 'unconfigured', detail: apiBase ? 'Loading platform service catalog…' : 'Set VITE_API_BASE_URL to connect the API.' });
   const [platform, setPlatform] = useState(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [identity, setIdentity] = useState(null);
+  const [authState, setAuthState] = useState({
+    state: firebaseApiKey ? 'signed_out' : 'unconfigured',
+    detail: firebaseApiKey
+      ? 'Sign in with your existing Firebase account. No account or role is created by this page.'
+      : 'Firebase web API key is not configured. Sign-in remains disabled until VITE_FIREBASE_WEB_API_KEY is added to the static-site environment.',
+  });
 
   useEffect(() => {
     if (!apiBase) return undefined;
@@ -55,6 +67,68 @@ export default function App() {
     };
   }, []);
 
+  const handleSignIn = async (event) => {
+    event.preventDefault();
+    if (!firebaseApiKey || !apiBase) return;
+    setAuthBusy(true);
+    setAuthState({ state: 'checking', detail: 'Authenticating with Firebase and checking the Supabase RLS session…' });
+    setIdentity(null);
+    try {
+      const firebaseResponse = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(firebaseApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, returnSecureToken: true }),
+        },
+      );
+      const firebaseResult = await firebaseResponse.json();
+      if (!firebaseResponse.ok || !firebaseResult.idToken) {
+        throw new Error('Firebase sign-in failed. Check the account credentials and Firebase web configuration.');
+      }
+
+      const authorization = `Bearer ${firebaseResult.idToken}`;
+      const identityResponse = await fetch(`${apiBase}/api/v1/identity/me`, {
+        headers: { Accept: 'application/json', Authorization: authorization },
+      });
+      if (identityResponse.status === 401) {
+        throw new Error('Firebase accepted the sign-in, but Supabase rejected the session. Verify Third-Party Auth trust and the role: authenticated claim.');
+      }
+      if (!identityResponse.ok) {
+        throw new Error('The identity service could not verify this session.');
+      }
+      const identityResult = await identityResponse.json();
+      const accessResponse = await fetch(`${apiBase}/api/v1/control-plane/access`, {
+        headers: { Accept: 'application/json', Authorization: authorization },
+      });
+      const accessResult = accessResponse.ok
+        ? await accessResponse.json()
+        : { allowed: false, roles: identityResult.roles || [], mutations_enabled: false };
+      setIdentity({ ...identityResult, controlPlane: accessResult });
+      setPassword('');
+      setAuthState({
+        state: 'authenticated',
+        detail: accessResult.allowed
+          ? 'Firebase session verified. Operator role recognized; administrative mutations remain disabled.'
+          : 'Firebase session verified. This account has no assigned admin or platform_operator role.',
+      });
+    } catch (error) {
+      setAuthState({
+        state: 'error',
+        detail: error instanceof Error ? error.message : 'Sign-in could not be completed.',
+      });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    setIdentity(null);
+    setEmail('');
+    setPassword('');
+    setAuthState({ state: 'signed_out', detail: 'Signed out. No Firebase token is retained in browser storage.' });
+  };
+
   const services = platform?.components || fallbackServices;
 
   return (
@@ -68,6 +142,7 @@ export default function App() {
           <a className="active" href="#overview">Overview</a>
           <a href="#services">Services</a>
           <a href="#architecture">Architecture</a>
+          <a href="#signin">Sign in</a>
         </nav>
       </header>
 
@@ -113,6 +188,46 @@ export default function App() {
         <section className="api-panel">
           <div><p className="eyebrow">RUNTIME CONNECTIVITY</p><h2>Origin API catalog</h2><p>{api.detail}</p></div>
           <span className={`api-indicator ${api.state}`}><i />{api.state === 'online' ? 'Catalog loaded' : api.state === 'checking' ? 'Checking' : api.state === 'unconfigured' ? 'Not configured' : 'Unavailable'}</span>
+        </section>
+        
+        <section className="section" id="signin">
+          <div className="section-heading">
+            <div><p className="eyebrow">SECURE IDENTITY</p><h2>Control-plane sign-in</h2></div>
+            <p>Firebase is the identity authority. Supabase validates the Firebase token and applies the existing row-level security policies. This page never grants roles or creates accounts.</p>
+          </div>
+          <div className="auth-grid">
+            <form className="auth-card" onSubmit={handleSignIn}>
+              <p className="eyebrow">FIREBASE AUTHENTICATION</p>
+              <p className="auth-project">Project: <strong>{firebaseProjectId}</strong></p>
+              <label htmlFor="gaihp-email">Email address</label>
+              <input id="gaihp-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+              <label htmlFor="gaihp-password">Password</label>
+              <input id="gaihp-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+              <button className="auth-submit" type="submit" disabled={!firebaseApiKey || !apiBase || authBusy}>
+                {authBusy ? 'Verifying session…' : 'Sign in with Firebase'}
+              </button>
+              <p className={`auth-message ${authState.state}`} role="status">{authState.detail}</p>
+            </form>
+            <div className="auth-card">
+              <p className="eyebrow">AUTHORIZATION RESULT</p>
+              {identity ? (
+                <>
+                  <h3>Firebase session verified</h3>
+                  <p>{identity.profile?.display_name || identity.profile?.email || (identity.profile_provisioned ? identity.firebase_uid : 'Profile not provisioned')}</p>
+                  <p className="auth-project">Roles: <strong>{identity.roles.length ? identity.roles.join(', ') : 'None assigned'}</strong></p>
+                  <p className="auth-message">{identity.controlPlane.allowed ? 'Operator access check passed.' : 'No control-plane role is assigned to this account.'}</p>
+                  <p className="auth-message">Administrative mutations remain disabled.</p>
+                  <button className="auth-secondary" type="button" onClick={handleSignOut}>Sign out</button>
+                </>
+              ) : (
+                <>
+                  <h3>Protected operations stay locked</h3>
+                  <p>Sign-in only verifies the caller's identity and current role. No admin action, business-data write, role assignment, or service operation is exposed here.</p>
+                  <p className="auth-message">A verified Firebase session and an owner-assigned admin/platform_operator role are both required before the control plane can be enabled.</p>
+                </>
+              )}
+            </div>
+          </div>
         </section>
       </main>
 
