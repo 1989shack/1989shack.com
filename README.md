@@ -4,9 +4,19 @@ Web Hosting, Domains Registrars, DNS Records with WHOIS Protection and IP Server
 > **1989SHACK — Parent AI Company**
 > Parent: https://1989shack.com
 > Child: https://joinbuilderhub.com — BuilderHub / Origin Core
-> Backend: FastAPI Cloud + Supabase
-> Frontend: IIS + Cloudflare
-> Status: **GAIHP IS LIVE**
+> Backend: FastAPI Origin Core + Supabase Data API
+> Frontend: React/Vite static origin on Render; custom domain pending
+> Status: **Origin Core Phase 2 deployed; full GAIHP backbone and custom-domain cutover not complete**
+
+## Verified runtime state — 2026-12-28
+
+- Production React origin: https://one989shack-gaihp-production.onrender.com
+- Production Origin Core API: https://one989shack-gaihp-api.onrender.com (API v0.3.0)
+- The public React app reads its live service catalog from the Origin Core API.
+- The API's read-only Supabase Data API probe is connected to the existing 1989SHACK project. Firebase session validation is wired through Supabase third-party authentication and existing RLS, but a real Firebase session has not yet passed end-to-end verification.
+- No administrator or platform-operator role is currently assigned. Control-plane access checks are read-only; administrative mutations and business workflows remain disabled.
+- The apex and www custom domains are not yet routed to this Render production origin. Do not describe the public custom-domain launch as complete.
+- This deployment is a working origin-core foundation, not yet the complete global hosting backbone: service orchestration, operational control plane, backups/restore, centralized observability, failover, and production capacity acceptance remain outstanding.
 
 ## 🚀 What Is 1989SHACK?
 
@@ -22,10 +32,10 @@ Project: 1989 Shack / BuilderHub / GAIHP
 Primary API domain: api.1989shack.com
 Application platform: Base44 + FlutterFlow Marketplace
 Database platform: Supabase
-Identity provider: Auth0 (Proposed Authority)
+Identity provider: Firebase Authentication (authoritative); Supabase PostgreSQL/RLS is the data layer
 Backbone: 1989shack.com
 CRM: Pipedrive - 1989shackinc.pipedrive.com
-Status: PROPOSED REVISION - NOT Approved Production Implementation - Awaiting Martin's Final Approval
+Status: Historical architecture draft. Use the verified runtime state above for current deployment facts.
 
 ## 0. DRIVER SEAT LAW - GAIHP-RULES - BINDING
 
