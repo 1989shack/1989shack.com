@@ -139,12 +139,12 @@ def firebase_uid_from_token(authorization: str | None) -> str:
 
 
 def authenticated_headers(authorization: str | None) -> dict[str, str]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
     config = supabase_config()
     if not config or not os.getenv("FIREBASE_PROJECT_ID", "").strip():
         raise HTTPException(status_code=503, detail="Identity integration is not configured.")
     _, publishable_key = config
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="A Firebase ID token is required.")
     return {
         "apikey": publishable_key,
         "Authorization": authorization,
