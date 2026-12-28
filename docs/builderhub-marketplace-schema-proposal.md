@@ -78,12 +78,13 @@ create policy builderhub_projects_staff_update
   )
   with check (
     (select private.is_firebase_identity())
-    and (select private.has_staff_access())
+    and exists (select 1 from public.user_roles r where r.firebase_uid = (select auth.jwt() ->> 'sub') and r.role in ('admin','platform_operator'))
   );
 
 
 create table if not exists public.builderhub_profiles (
-  firebase_uid text primary key check (length(firebase_uid) between 1 and 128),
+  id uuid primary key default gen_random_uuid(),
+  firebase_uid text not null unique check (length(firebase_uid) between 1 and 128),
   account_type text not null check (account_type in ('builder','client')),
   display_name text not null check (length(trim(display_name)) between 2 and 100),
   bio text check (bio is null or length(bio) <= 1200),
@@ -142,7 +143,7 @@ create policy builderhub_profiles_owner_update
 
 - Public visitors can read only published projects and public builder profiles.
 - Signed-in users can create and update only their own rows; ownership is derived from the Firebase token subject, never accepted from browser input.
-- Administrative moderation is restricted to the existing staff-access helper. No role is created or assigned by this proposal.
+- Administrative moderation is restricted to users with the `admin` or `platform_operator` role. Support and AI-agent roles do not receive moderation privileges; no role is created or assigned by this proposal.
 - No contact email, phone number, or private client contact details are exposed in the public listing projection.
 - No foreign key to `public.profiles` is used because Firebase sign-up does not yet guarantee that a corresponding shared profile row has been provisioned.
 - Apply this SQL only to the separately priced development branch first. Verify the actual RLS policies and API tests there before proposing a production migration.
