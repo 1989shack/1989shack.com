@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Firebase Web SDK configuration and availability diagnostics for staging.">
+  <title>Firebase Web SDK Diagnostics</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 880px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; }
+    pre { padding: 1rem; overflow-wrap: anywhere; white-space: pre-wrap; background: rgba(127,127,127,.12); border-radius: .5rem; }
+    .note { padding: .8rem 1rem; border-left: 4px solid #b7791f; background: rgba(183,121,31,.1); }
+  </style>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-analytics.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-functions.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-messaging.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-storage.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-performance.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/7.15.0/firebase-remote-config.js"></script>
+</head>
+<body>
+  <h1>Firebase Web SDK Diagnostics</h1>
+  <p>This page checks whether the Firebase Web SDKs load and whether a Firebase app can be initialized with the configuration below.</p>
+  <p class="note"><strong>Configuration required:</strong> Replace the empty values with the Web app configuration from Firebase Console → Project settings → Your apps. Firebase Web API keys are client identifiers, not admin secrets. Never put service-account credentials or private keys in this file.</p>
+  <h2>Diagnostic output</h2>
+  <pre id="output" role="status" aria-live="polite">Starting checks…</pre>
+  <script>
+    (function () {
+      "use strict";
+
+      const output = document.getElementById("output");
+      const lines = [];
+      function log(message) {
+        lines.push(message);
+        output.textContent = lines.join("\n");
+        console.log("[Firebase diagnostics]", message);
+      }
+
+      const firebaseConfig = {
+        apiKey: "",
+        authDomain: "",
+        databaseURL: "",
+        projectId: "",
+        storageBucket: "",
+        messagingSenderId: "",
+        appId: "",
+        measurementId: ""
+      };
+
+      if (typeof firebase === "undefined") {
+        log("FAIL: Firebase core SDK did not load. Check network access and script loading.");
+        return;
+      }
+
+      log("Firebase core SDK loaded.");
+      const required = ["apiKey", "authDomain", "projectId", "appId"];
+      const missing = required.filter(function (key) {
+        return !firebaseConfig[key] || !firebaseConfig[key].trim();
+      });
+
+      if (missing.length) {
+        log("PENDING: Add the Firebase Web app configuration. Missing: " + missing.join(", "));
+        log("SDK availability checks will run, but Firebase services will not be initialized.");
+      } else {
+        try {
+          const app = firebase.initializeApp(firebaseConfig);
+          log("PASS: Firebase app initialized: " + app.name);
+        } catch (error) {
+          log("FAIL: Firebase initialization error: " + (error && error.message ? error.message : String(error)));
+        }
+      }
+
+      const services = [
+        "auth", "firestore", "functions", "messaging",
+        "storage", "performance", "database", "remoteConfig", "analytics"
+      ];
+
+      services.forEach(function (name) {
+        if (typeof firebase[name] !== "function") {
+          log("UNAVAILABLE: " + name + " SDK is not loaded.");
+          return;
+        }
+        if (!firebase.apps || firebase.apps.length === 0) {
+          log("LOADED: " + name + " SDK is present; initialization skipped until configuration is supplied.");
+          return;
+        }
+        try {
+          firebase[name]();
+          log("PASS: " + name + " service initialized.");
+        } catch (error) {
+          log("CHECK: " + name + " service could not initialize in this browser/project: " +
+            (error && error.message ? error.message : String(error)));
+        }
+      });
+
+      log("Note: SDK initialization does not prove that the API key is valid, sign-in is enabled, authorized domains are correct, or security rules are safe.");
+    }());
+  </script>
+</body>
+</html>
