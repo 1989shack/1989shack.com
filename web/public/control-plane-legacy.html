@@ -112,6 +112,79 @@
       .identity{display:none}
       .three{grid-template-columns:1fr}
     }
+  
+    /* GAIHP control-plane refresh: presentation-only enhancements; API contract unchanged. */
+    body {
+      background:
+        radial-gradient(ellipse at 82% -12%, rgba(47,132,159,.16), transparent 34rem),
+        radial-gradient(ellipse at 12% 0%, rgba(57,214,160,.08), transparent 28rem),
+        var(--bg);
+    }
+    aside {
+      position:sticky;top:0;height:100vh;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+      background:linear-gradient(180deg,rgba(13,24,40,.98),rgba(8,16,29,.98));
+      box-shadow:12px 0 38px rgba(0,0,0,.12);
+    }
+    .brand-mark {box-shadow:0 8px 22px rgba(57,214,160,.16);font-size:12px;letter-spacing:-.06em}
+    .brand small {display:block;margin-top:3px;letter-spacing:.08em}
+    header {
+      position:sticky;top:0;z-index:4;height:auto;min-height:72px;
+      display:flex;flex-wrap:wrap;gap:10px;padding:12px clamp(16px,3vw,30px);
+      background:rgba(11,20,34,.88);backdrop-filter:blur(18px);
+      box-shadow:0 1px 0 rgba(255,255,255,.025);
+    }
+    .header-right {flex-wrap:wrap;justify-content:flex-end;min-width:0}
+    .search-wrap {min-width:0}
+    .content {padding-top:34px}
+    .card {
+      background:linear-gradient(145deg,rgba(19,31,49,.98),rgba(13,24,39,.98));
+      box-shadow:0 12px 32px rgba(0,0,0,.12);
+      transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+    }
+    .card:hover {border-color:#354d69;box-shadow:0 16px 38px rgba(0,0,0,.18)}
+    .metrics .card {position:relative;overflow:hidden}
+    .metrics .card:after {
+      content:"";position:absolute;left:0;top:0;width:100%;height:2px;
+      background:linear-gradient(90deg,var(--green),rgba(98,170,255,.7),transparent 78%);
+      opacity:.8;
+    }
+    .metric-value {font-variant-numeric:tabular-nums}
+    .btn {transition:background .16s ease,border-color .16s ease,transform .16s ease}
+    .btn:hover {transform:translateY(-1px)}
+    .btn.primary {box-shadow:0 7px 18px rgba(57,214,160,.13)}
+    .nav-btn {transition:background .16s ease,color .16s ease}
+    .nav-btn.active {background:linear-gradient(90deg,rgba(57,214,160,.14),rgba(23,38,59,.82))}
+    .pill {white-space:nowrap}
+    .table-wrap {border-radius:9px}
+    tbody tr {transition:background .14s ease}
+    tbody tr:hover {background:rgba(98,170,255,.045)}
+    #tableSearch {
+      width:min(220px,24vw);min-height:39px;padding:8px 11px;
+      background:rgba(5,13,24,.78);font-size:12px;
+    }
+    #tableSearch::placeholder {color:#71849e}
+    .search-wrap {position:relative}
+    .search-wrap:before {
+      content:"⌕";position:absolute;left:10px;top:7px;color:#8296b0;font-size:18px;pointer-events:none;
+    }
+    .search-wrap input {padding-left:30px}
+    .empty {line-height:1.7}
+    .page-head h1 {font-size:clamp(25px,3vw,32px)}
+    .eyebrow {text-transform:uppercase}
+    @media(max-width:720px) {
+      aside {height:100dvh;min-height:0;position:fixed}
+      header {position:sticky;gap:10px;padding:12px 16px}
+      .header-right {gap:7px;width:100%;justify-content:flex-start}
+      .search-wrap {flex:1 1 150px}
+      #tableSearch {width:100%}
+    }
+    @media(max-width:430px) {
+      .search-wrap {flex-basis:112px}
+      #tableSearch {width:100%}
+      #refreshButton {font-size:0;padding:9px 11px}
+      #refreshButton:after {content:"↻";font-size:16px}
+    }
+
   </style>
 </head>
 <body>
@@ -169,6 +242,7 @@
           <span class="crumb">GAIHP / <b id="breadcrumb">Overview</b></span>
         </div>
         <div class="header-right">
+          <label class="search-wrap" aria-label="Search current table"><input id="tableSearch" type="search" placeholder="Search current table…" autocomplete="off"></label>
           <span class="identity" id="userIdentity">Checking session…</span>
           <span class="pill" id="apiPill"><span class="status-dot"></span>Connecting</span>
           <button class="btn" id="refreshButton">↻ Refresh</button>
@@ -550,6 +624,7 @@
     clearNotice();
     try {
       $("#pageContent").innerHTML = await pages[page]();
+      applyTableSearch();
       setApiState(true);
     } catch (error) {
       $("#pageContent").innerHTML = `<div class="card"><h2>Unable to load ${escapeHTML(page)}</h2><p>${escapeHTML(error.message)}</p><button class="btn" data-action="refresh">Try again</button></div>`;
@@ -616,6 +691,43 @@
   $("#logoutButton").addEventListener("click", signOut);
   $("#refreshButton").addEventListener("click", refresh);
   $("#menuButton").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+  function applyTableSearch() {
+    const query = ($("#tableSearch")?.value || "").trim().toLowerCase();
+    const tables = Array.from(document.querySelectorAll("#pageContent table"));
+
+    tables.forEach(table => {
+      const rows = Array.from(table.querySelectorAll("tbody tr"));
+      if (!query) {
+        rows.forEach(row => { row.hidden = false; });
+        return;
+      }
+
+      const matchingRows = rows.filter(row =>
+        row.textContent.toLowerCase().includes(query)
+      );
+
+      // Keep unrelated tables visible when this query has no matches in them.
+      if (matchingRows.length) {
+        rows.forEach(row => { row.hidden = !matchingRows.includes(row); });
+      } else {
+        rows.forEach(row => { row.hidden = false; });
+      }
+    });
+  }
+
+  $("#tableSearch").addEventListener("input", applyTableSearch);
+  document.addEventListener("keydown", event => {
+    if (event.key === "/" && !["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName)) {
+      event.preventDefault();
+      $("#tableSearch").focus();
+    }
+    if (event.key === "Escape" && document.activeElement === $("#tableSearch")) {
+      $("#tableSearch").value = "";
+      applyTableSearch();
+      $("#tableSearch").blur();
+    }
+  });
 
   $("#mainNav").addEventListener("click", event => {
     const button = event.target.closest("[data-page]");
