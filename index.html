@@ -57,7 +57,7 @@
     h3{font-size:18px;line-height:1.3;margin:0 0 10px}
     .section-head p,.body-copy{max-width:430px;color:var(--muted);font-size:13px;line-height:1.8}
     .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
-    .card{padding:25px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(145deg,#ffffff0c,#ffffff04)}
+    .component-link{display:block;text-decoration:none;transition:border-color .18s ease,transform .18s ease}\n    .component-link:hover{border-color:var(--gold);transform:translateY(-2px)}\n    .card{padding:25px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(145deg,#ffffff0c,#ffffff04)}
     .card p{color:var(--muted);font-size:13px;line-height:1.8;margin:0}
     .number{display:block;color:var(--gold);font-size:11px;font-weight:850;letter-spacing:.14em;margin-bottom:18px}
     .capabilities{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
@@ -80,15 +80,15 @@
 </head>
 <body>
   <header class="wrap topbar">
-    <a class="brand" href="/" aria-label="1989SHACK home">
+    <a class="brand" href="https://1989shack.com/" aria-label="1989SHACK home">
       <span class="mark" aria-hidden="true">89</span>
       <span><strong>1989 SHACK</strong><small>GLOBAL ARCHITECTURE INFRASTRUCTURE</small></span>
     </a>
     <nav aria-label="Main navigation">
-      <a href="#about">About</a>
-      <a href="#platform">GAIHP</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#principles">Principles</a>
+      <a href="https://1989shack.com/#about">About</a>
+      <a href="https://1989shack.com/#platform">GAIHP</a>
+      <a href="https://1989shack.com/#architecture">Architecture</a>
+      <a href="https://1989shack.com/#principles">Principles</a>
     </nav>
   </header>
 
@@ -98,8 +98,8 @@
       <h1 id="page-title">Build the foundation.<br><span>Connect what comes next.</span></h1>
       <p class="lead">1989SHACK is the backbone identity for the Global Architecture Infrastructure Hosting Platform (GAIHP): an evolving architecture for connecting digital platforms, infrastructure, and services through clear system boundaries and governed operations.</p>
       <div class="actions">
-        <a class="button primary" href="#platform">Explore GAIHP</a>
-        <a class="button secondary" href="#architecture">Understand the architecture</a>
+        <a class="button primary" href="https://1989shack.com/#platform">Explore GAIHP</a>
+        <a class="button secondary" href="https://1989shack.com/#architecture">Understand the architecture</a>
       </div>
     </section>
 
@@ -121,9 +121,9 @@
         <p>GAIHP means Global Architecture Infrastructure Hosting Platform. It is the overarching digital architecture within which foundational systems and connected initiatives can be developed and coordinated.</p>
       </div>
       <div class="grid">
-        <article class="card"><span class="number">CORE SYSTEM</span><h3>1989SHACK-ORIGIN-CORE</h3><p>The named origin-core foundation within the GAIHP architecture. Its detailed responsibilities and production capabilities are established through documented interfaces and verification.</p><span class="tag">Foundational system</span></article>
-        <article class="card"><span class="number">CORE SYSTEM</span><h3>1989SHACK-GAIH</h3><p>A core infrastructure and hosting system in the wider ecosystem, with its service boundary aligned to the verified provider and deployment inventory.</p><span class="tag">Infrastructure platform</span></article>
-        <article class="card"><span class="number">BUILD PLATFORM</span><h3>BuilderHub</h3><p>A construction and expansion platform within the GAIHP ecosystem. Its specific features and integrations are described only as they are implemented and verified.</p><span class="tag">Ecosystem platform</span></article>
+        <a class="card component-link" href="https://1989shack.com/origin-core/" aria-label="Explore Origin Core"><span class="number">CORE SYSTEM</span><h3>1989SHACK-ORIGIN-CORE</h3><p>The named origin-core foundation within the GAIHP architecture. Its detailed responsibilities and production capabilities are established through documented interfaces and verification.</p><span class="tag">Explore Origin Core →</span></a>
+        <a class="card component-link" href="https://1989shack.com/gaih/" aria-label="Explore GAIH"><span class="number">CORE SYSTEM</span><h3>1989SHACK-GAIH</h3><p>A core infrastructure and hosting system in the wider ecosystem, with its service boundary aligned to the verified provider and deployment inventory.</p><span class="tag">Explore GAIH →</span></a>
+        <a class="card component-link" href="https://1989shack.com/builderhub/" aria-label="Explore BuilderHub"><span class="number">BUILD PLATFORM</span><h3>BuilderHub</h3><p>A construction and expansion platform within the GAIHP ecosystem. Its specific features and integrations are described only as they are implemented and verified.</p><span class="tag">Explore BuilderHub →</span></a>
       </div>
     </section>
 
@@ -166,7 +166,7 @@
     <div class="wrap foot">
       <strong>1989 SHACK</strong>
       <span>We root and we rise together. Life Keeps Turning.</span>
-      <span>Canonical website: https://1989shack.com/</span>
+      <a href="https://1989shack.com/">Canonical website: https://1989shack.com/</a>
     </div>
   </footer>
 </body>
