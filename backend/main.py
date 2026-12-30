@@ -477,14 +477,14 @@ async def marketplace_project_detail(project_id: str) -> Any:
         response = await supabase_get(
             "/rest/v1/builderhub_projects",
             headers={"apikey": publishable_key, "Accept": "application/json"},
-            params={"select": "id,owner_firebase_uid,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "id": f"eq.{project_id}", "status": "eq.published", "limit": "1"},
+            params={"select": "id,title,category,project_type,description,location,budget,currency,start_date,duration,required_skills,requirements,status,created_at", "id": f"eq.{project_id}", "status": "eq.published", "limit": "1"},
         )
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Marketplace project is unavailable.")
     rows = ensure_supabase_success(response, operation="marketplace project read")
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Published project not found.")
-    return rows[0]
+    return {key: rows[0][key] for key in ("id", "title", "category", "project_type", "description", "location", "budget", "currency", "start_date", "duration", "required_skills", "requirements", "status", "created_at") if key in rows[0]}
 
 
 @app.post("/api/v1/marketplace/projects", status_code=201, tags=["marketplace"])
@@ -494,7 +494,7 @@ async def marketplace_create_project(payload: MarketplaceProjectCreate, authoriz
     headers = authenticated_headers(authorization)
     headers["Prefer"] = "return=representation"
     body = payload.model_dump()
-    body.update({"owner_firebase_uid": uid, "status": "published"})
+    body.update({"owner_firebase_uid": uid})
     try:
         response = await supabase_post("/rest/v1/builderhub_projects", headers=headers, params={"select": "id,title,status,created_at"}, payload=body)
     except (httpx.RequestError, RuntimeError):
@@ -534,13 +534,13 @@ async def marketplace_builder_detail(profile_id: str) -> Any:
         raise HTTPException(status_code=503, detail="Marketplace data is not configured.")
     _, publishable_key = config
     try:
-        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "firebase_uid,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "id": f"eq.{profile_id}", "account_type": "eq.builder", "is_public": "eq.true", "limit": "1"})
+        response = await supabase_get("/rest/v1/builderhub_profiles", headers={"apikey": publishable_key, "Accept": "application/json"}, params={"select": "id,display_name,bio,location,skills,portfolio_url,avatar_url,updated_at", "id": f"eq.{profile_id}", "account_type": "eq.builder", "is_public": "eq.true", "limit": "1"})
     except (httpx.RequestError, RuntimeError):
         raise HTTPException(status_code=503, detail="Builder profile is unavailable.")
     rows = ensure_supabase_success(response, operation="public builder profile read")
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Public builder profile not found.")
-    return rows[0]
+    return {key: rows[0][key] for key in ("id", "display_name", "bio", "location", "skills", "portfolio_url", "avatar_url", "updated_at") if key in rows[0]}
 
 
 @app.post("/api/v1/marketplace/profile", status_code=200, tags=["marketplace"])
