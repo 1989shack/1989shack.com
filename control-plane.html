@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="GAIHP — Global Architecture Infrastructure Hosting Platform control plane.">
+  <title>GAIHP Control Plane | 1989SHACK</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#080e19; --panel:#101a2a; --panel2:#142136;
+      --line:#26364c; --text:#edf4ff; --muted:#93a5bd;
+      --green:#39d6a0; --blue:#62aaff; --red:#ff687d;
+      --amber:#f4bd62; --radius:14px;
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
+      outline:2px solid var(--blue);outline-offset:3px
+    }
+    a{color:var(--blue);text-decoration:none}
+    .hidden{display:none!important}
+    .app{min-height:100vh;display:grid;grid-template-columns:250px 1fr}
+    aside{background:#0b1422;border-right:1px solid var(--line);padding:22px 15px;display:flex;flex-direction:column;gap:24px}
+    .brand{display:flex;align-items:center;gap:12px;padding:0 8px}
+    .brand-mark{width:39px;height:39px;border-radius:12px;background:linear-gradient(135deg,#37d6a0,#3888ff);display:grid;place-items:center;color:#06111b;font-weight:900}
+    .brand strong{display:block;font-size:14px;letter-spacing:.08em}
+    .brand small{color:var(--muted);font-size:11px}
+    .nav-label{color:#71849e;font-size:10px;font-weight:800;letter-spacing:.15em;padding:0 11px;margin:10px 0 5px}
+    nav{display:grid;gap:5px}
+    .nav-btn{border:0;background:transparent;color:#aebed2;text-align:left;padding:12px;border-radius:9px;display:flex;gap:12px;align-items:center;min-height:44px}
+    .nav-btn:hover,.nav-btn.active{background:#17263b;color:white}
+    .nav-btn.active{box-shadow:inset 3px 0 var(--green)}
+    .nav-icon{width:20px;text-align:center;color:var(--green)}
+    .side-bottom{margin-top:auto;border-top:1px solid var(--line);padding:16px 8px;color:var(--muted);font-size:12px;line-height:1.7}
+    main{min-width:0}
+    header{height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:#0b1422}
+    .crumb{font-size:13px;color:var(--muted)}
+    .header-right{display:flex;align-items:center;gap:12px}
+    .identity{font-size:12px;color:var(--muted)}
+    .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-right:7px}
+    .status-dot.good{background:var(--green)}.status-dot.bad{background:var(--red)}
+    .content{padding:30px;max-width:1500px;margin:auto}
+    .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}
+    h1{font-size:27px;margin:0 0 7px;letter-spacing:-.04em}
+    h2{font-size:16px;margin:0 0 16px}
+    h3{font-size:14px;margin:0 0 8px}
+    p{color:var(--muted);line-height:1.6}
+    .sub{font-size:13px;color:var(--muted);margin:0}
+    .eyebrow{font-size:10px;color:var(--green);letter-spacing:.15em;font-weight:800;margin-bottom:9px}
+    .grid{display:grid;gap:15px}
+    .metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+    .two{grid-template-columns:1.25fr 1fr}
+    .three{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:19px;min-width:0}
+    .metric-label{font-size:12px;color:var(--muted)}
+    .metric-value{font-size:29px;font-weight:750;margin:9px 0 4px;letter-spacing:-.04em}
+    .metric-foot{font-size:11px;color:var(--muted)}
+    .toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+    .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:10px 14px;border-radius:9px;min-height:42px;font-size:12px;font-weight:650}
+    .btn:hover{border-color:#58718f}
+    .btn.primary{background:var(--green);border-color:var(--green);color:#061a16}
+    .btn.danger{border-color:#773746;color:#ff9baa}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+    .field{display:grid;gap:7px;margin-bottom:14px}
+    label{font-size:12px;color:#c6d3e3}
+    input,select,textarea{width:100%;background:#0b1422;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:11px 12px;min-height:43px}
+    textarea{min-height:90px;resize:vertical}
+    .table-wrap{overflow:auto}
+    table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+    th{color:#8296b0;font-weight:650;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+    td,th{padding:13px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    td{color:#d7e2ef}
+    tr:last-child td{border-bottom:0}
+    .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:30px;padding:5px 9px;font-size:10px;color:var(--muted)}
+    .pill.good{color:var(--green);border-color:#236c58}
+    .pill.warn{color:var(--amber);border-color:#6b542c}
+    .pill.bad{color:#ff8d9d;border-color:#713544}
+    .empty{padding:28px 12px;text-align:center;color:var(--muted);font-size:13px}
+    .notice{border:1px solid #6b542c;background:#211c13;color:#f2d49c;border-radius:10px;padding:13px 15px;font-size:12px;line-height:1.6;margin-bottom:18px}
+    .error{border-color:#713544;background:#24141b;color:#ffabb7}
+    .success{border-color:#236c58;background:#10251f;color:#9cebd0}
+    .service{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+    .service:last-child{border:0}
+    .service small{display:block;color:var(--muted);margin-top:4px}
+    .chart{height:115px;display:flex;align-items:end;gap:7px;padding-top:15px}
+    .bar{flex:1;min-width:5px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#39d6a0,#226e76);height:var(--h)}
+    .login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
+    .login-card{width:min(430px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px}
+    .login-card .brand{padding:0;margin-bottom:25px}
+    .login-card h1{font-size:23px}
+    .login-card p{font-size:13px}
+    .login-error{color:#ff9baa;font-size:12px;min-height:18px}
+    .footer{color:#657991;font-size:11px;margin-top:25px}
+    .mobile-menu{display:none}
+    .mono{font-family:ui-monospace,SFMono-Regular,monospace}
+    @media(max-width:1050px){.metrics{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}}
+    @media(max-width:720px){
+      .app{grid-template-columns:1fr}
+      aside{position:fixed;z-index:5;inset:0 auto 0 0;width:260px;transform:translateX(-105%);transition:transform .2s}
+      aside.open{transform:translateX(0)}
+      header{padding:0 16px;height:62px}
+      .mobile-menu{display:inline-flex}
+      .content{padding:20px 15px}
+      .page-head{flex-direction:column}
+      .metrics{gap:9px}
+      .metric-value{font-size:24px}
+      .identity{display:none}
+      .three{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <section id="loginScreen" class="login-wrap hidden">
+    <form id="loginForm" class="login-card">
+      <div class="brand">
+        <div class="brand-mark">G</div>
+        <div><strong>GAIHP CONTROL</strong><small>1989SHACK · ORIGIN CORE</small></div>
+      </div>
+      <div class="eyebrow">SECURE OPERATIONS</div>
+      <h1>Sign in to your control plane</h1>
+      <p>Use your organization's configured identity provider. Access is verified by the GAIHP API.</p>
+      <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn primary" style="width:100%" type="submit">Sign in securely</button>
+      <div id="loginError" class="login-error" role="status"></div>
+      <p class="footer">Authentication is handled by the configured backend. This page does not store passwords.</p>
+    </form>
+  </section>
+
+  <div id="app" class="app hidden">
+    <aside id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">G</div>
+        <div><strong>GAIHP CONTROL</strong><small>1989SHACK · ORIGIN CORE</small></div>
+      </div>
+      <div>
+        <div class="nav-label">PLATFORM</div>
+        <nav id="mainNav" aria-label="Main navigation">
+          <button class="nav-btn active" data-page="overview"><span class="nav-icon">◈</span>Overview</button>
+          <button class="nav-btn" data-page="services"><span class="nav-icon">▦</span>Services</button>
+          <button class="nav-btn" data-page="deployments"><span class="nav-icon">⇧</span>Deployments</button>
+          <button class="nav-btn" data-page="infrastructure"><span class="nav-icon">⌘</span>Infrastructure</button>
+          <button class="nav-btn" data-page="domains"><span class="nav-icon">◎</span>Domains & DNS</button>
+        </nav>
+        <div class="nav-label">GOVERNANCE</div>
+        <nav aria-label="Governance navigation">
+          <button class="nav-btn" data-page="access"><span class="nav-icon">♙</span>Access control</button>
+          <button class="nav-btn" data-page="audit"><span class="nav-icon">≡</span>Audit log</button>
+          <button class="nav-btn" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
+        </nav>
+      </div>
+      <div class="side-bottom">
+        <div><span class="status-dot" id="sideDot"></span><span id="sideApiStatus">API connecting</span></div>
+        <div>Platform: <b>1989shack.com</b></div>
+        <div>Core ID: <span class="mono">1989SHACK-GAIH</span></div>
+        <div>Origin: <span class="mono">1989SHACK-ORIGIN-CORE</span></div>
+      </div>
+    </aside>
+
+    <main>
+      <header>
+        <div class="toolbar">
+          <button class="btn mobile-menu" id="menuButton" aria-label="Open navigation">☰</button>
+          <span class="crumb">GAIHP / <b id="breadcrumb">Overview</b></span>
+        </div>
+        <div class="header-right">
+          <span class="identity" id="userIdentity">Checking session…</span>
+          <span class="pill" id="apiPill"><span class="status-dot"></span>Connecting</span>
+          <button class="btn" id="refreshButton">↻ Refresh</button>
+          <button class="btn" id="logoutButton">Sign out</button>
+        </div>
+      </header>
+      <div class="content">
+        <div id="globalNotice" class="notice hidden" role="status"></div>
+        <section id="pageContent" aria-live="polite"></section>
+        <div class="footer">GAIHP · Global Architecture Infrastructure Hosting Platform · 1989SHACK</div>
+      </div>
+    </main>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  // Configure this path to match the deployed GAIHP API.
+  const API_BASE = "/api/v1";
+  const REQUEST_TIMEOUT_MS = 12000;
+
+  const state = {
+    user: null,
+    permissions: [],
+    page: "overview",
+    apiOnline: false,
+    cache: {},
+    busy: false
+  };
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+  const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[char]);
+
+  const formatDate = value => {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? escapeHTML(value) : date.toLocaleString();
+  };
+
+  const notice = (message, type = "") => {
+    const el = $("#globalNotice");
+    el.textContent = message;
+    el.className = "notice " + type;
+    el.classList.remove("hidden");
+  };
+
+  const clearNotice = () => $("#globalNotice").classList.add("hidden");
+
+  async function api(path, options = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const headers = new Headers(options.headers || {});
+    headers.set("Accept", "application/json");
+    if (options.body && !(options.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    try {
+      const response = await fetch(API_BASE + path, {
+        ...options,
+        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal
+      });
+      const contentType = response.headers.get("content-type") || "";
+      const data = contentType.includes("application/json")
+        ? await response.json()
+        : await response.text();
+
+      if (response.status === 401) {
+        showLogin("Your session has expired. Please sign in again.");
+        throw new Error("Authentication required");
+      }
+      if (!response.ok) {
+        const message = data && typeof data === "object"
+          ? data.message || data.detail || data.error
+          : data;
+        throw new Error(message || `Request failed (${response.status})`);
+      }
+      return data;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function setApiState(online, message) {
+    state.apiOnline = online;
+    $("#apiPill").innerHTML = `<span class="status-dot ${online ? "good" : "bad"}"></span>${online ? "API online" : "API unavailable"}`;
+    $("#sideDot").className = "status-dot " + (online ? "good" : "bad");
+    $("#sideApiStatus").textContent = message || (online ? "API connected" : "API unavailable");
+  }
+
+  function showLogin(message = "") {
+    $("#app").classList.add("hidden");
+    $("#loginScreen").classList.remove("hidden");
+    $("#loginError").textContent = message;
+  }
+
+  function showApp() {
+    $("#loginScreen").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#userIdentity").textContent = state.user?.email || state.user?.name || "Authenticated user";
+  }
+
+  function can(permission) {
+    return state.permissions.includes("*") || state.permissions.includes(permission);
+  }
+
+  async function loadSession() {
+    try {
+      const session = await api("/auth/session");
+      if (!session?.authenticated || !session.user) {
+        showLogin();
+        return false;
+      }
+      state.user = session.user;
+      state.permissions = session.permissions || [];
+      showApp();
+      setApiState(true);
+      return true;
+    } catch (error) {
+      if (error.message !== "Authentication required") {
+        setApiState(false, "Backend unavailable");
+        showLogin("Unable to reach the GAIHP API. Check the backend connection.");
+      }
+      return false;
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    const button = $('button[type="submit"]', $("#loginForm"));
+    button.disabled = true;
+    $("#loginError").textContent = "";
+    try {
+      await api("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: $("#email").value.trim(),
+          password: $("#password").value
+        })
+      });
+      $("#password").value = "";
+      if (await loadSession()) await navigate("overview");
+    } catch (error) {
+      $("#loginError").textContent = error.message || "Sign-in failed.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function signOut() {
+    try { await api("/auth/logout", { method: "POST", body: "{}" }); }
+    catch (error) { console.warn("Logout request failed", error); }
+    state.user = null;
+    state.permissions = [];
+    showLogin("You have signed out.");
+  }
+
+  function pageHead(title, description, actions = "") {
+    return `<div class="page-head"><div><div class="eyebrow">1989SHACK / GAIHP</div><h1>${title}</h1><p class="sub">${description}</p></div><div class="toolbar">${actions}</div></div>`;
+  }
+
+  function metric(label, value, foot) {
+    return `<article class="card"><div class="metric-label">${label}</div><div class="metric-value">${escapeHTML(value ?? "—")}</div><div class="metric-foot">${foot}</div></article>`;
+  }
+
+  function pill(status) {
+    const s = String(status || "unknown").toLowerCase();
+    const type = ["healthy","active","success","online","deployed"].includes(s) ? "good"
+      : ["failed","error","offline","critical","revoked"].includes(s) ? "bad" : "warn";
+    return `<span class="pill ${type}">${escapeHTML(status || "Unknown")}</span>`;
+  }
+
+  function table(headers, rows, empty = "No records returned by the API.") {
+    if (!rows?.length) return `<div class="empty">${empty}</div>`;
+    return `<div class="table-wrap"><table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+
+  function row(cells) {
+    return `<tr>${cells.map(cell => `<td>${cell}</td>`).join("")}</tr>`;
+  }
+
+  async function get(path, cacheKey = path) {
+    const data = await api(path);
+    state.cache[cacheKey] = data;
+    return data;
+  }
+
+  async function loadOverview() {
+    const [summary, services, activity] = await Promise.all([
+      get("/overview", "overview"),
+      get("/services", "services"),
+      get("/audit?limit=6", "recentAudit")
+    ]);
+    const items = services.items || services.services || [];
+    const events = activity.items || activity.events || [];
+    const serviceRows = items.slice(0, 6).map(item => row([
+      escapeHTML(item.name),
+      escapeHTML(item.type || "—"),
+      pill(item.status),
+      formatDate(item.updated_at)
+    ]));
+    const eventRows = events.map(item => row([
+      formatDate(item.created_at),
+      escapeHTML(item.actor || item.user || "System"),
+      escapeHTML(item.action),
+      escapeHTML(item.resource || "—")
+    ]));
+
+    return pageHead("Platform overview","Live operational view of the GAIHP environment.",
+      `<button class="btn" data-action="refresh">Refresh data</button>`) +
+      `<div class="grid metrics">
+        ${metric("Services", summary.service_count ?? "—", "Registered platform services")}
+        ${metric("Healthy services", summary.healthy_services ?? "—", "Health reported by API")}
+        ${metric("Active deployments", summary.active_deployments ?? "—", "Current deployment records")}
+        ${metric("Open incidents", summary.open_incidents ?? "—", "Unresolved platform incidents")}
+      </div>
+      <div class="grid two">
+        <article class="card"><h2>Service status</h2>
+          ${table(["Service","Type","Status","Last update"],serviceRows,"No services registered yet.")}
+          <p><button class="btn" data-page-link="services">View all services →</button></p>
+        </article>
+        <article class="card"><h2>Platform identity</h2>
+          <div class="service"><span>Primary domain</span><b>1989shack.com</b></div>
+          <div class="service"><span>Platform identifier</span><b class="mono">1989shack</b></div>
+          <div class="service"><span>GAIHP ID</span><b class="mono">1989SHACK-GAIH</b></div>
+          <div class="service"><span>Origin core</span><b class="mono">1989SHACK-ORIGIN-CORE</b></div>
+          <div class="service"><span>Runtime environment</span><b>${escapeHTML(summary.environment || "Not reported")}</b></div>
+        </article>
+      </div>
+      <article class="card" style="margin-top:15px"><h2>Recent audit activity</h2>
+        ${table(["Time","Actor","Action","Resource"],eventRows)}
+      </article>`;
+  }
+
+  async function loadServices() {
+    const data = await get("/services");
+    const items = data.items || data.services || [];
+    const rows = items.map(item => row([
+      `<b>${escapeHTML(item.name)}</b><br><span class="sub">${escapeHTML(item.id)}</span>`,
+      escapeHTML(item.type || "—"),
+      pill(item.status),
+      escapeHTML(item.region || "—"),
+      formatDate(item.updated_at),
+      can("services.manage") ? `<button class="btn" data-action="service-details" data-id="${escapeHTML(item.id)}">Details</button>` : "—"
+    ]));
+    return pageHead("Services","Registered applications, APIs, workers and platform services.") +
+      `<article class="card">${table(["Service","Type","Status","Region","Updated",""],rows,"No services registered.")}</article>`;
+  }
+
+  async function loadDeployments() {
+    const data = await get("/deployments");
+    const items = data.items || data.deployments || [];
+    const rows = items.map(item => row([
+      `<b>${escapeHTML(item.name || item.id)}</b>`,
+      escapeHTML(item.environment || "—"),
+      escapeHTML(item.version || item.commit || "—"),
+      pill(item.status),
+      escapeHTML(item.actor || item.triggered_by || "—"),
+      formatDate(item.created_at),
+      can("deployments.manage") ? `<button class="btn danger" data-action="rollback" data-id="${escapeHTML(item.id)}">Rollback</button>` : "—"
+    ]));
+    const deployButton = can("deployments.create")
+      ? `<button class="btn primary" data-action="new-deployment">New deployment</button>` : "";
+    return pageHead("Deployments","Inspect releases, environments and deployment history.",deployButton) +
+      `<article class="card">${table(["Release","Environment","Version","Status","Initiated by","Created",""],rows,"No deployments recorded.")}</article>`;
+  }
+
+  async function loadInfrastructure() {
+    const data = await get("/infrastructure");
+    const items = data.items || data.resources || [];
+    const rows = items.map(item => row([
+      `<b>${escapeHTML(item.name)}</b><br><span class="sub">${escapeHTML(item.id)}</span>`,
+      escapeHTML(item.provider || "—"),
+      escapeHTML(item.kind || item.type || "—"),
+      escapeHTML(item.region || "—"),
+      pill(item.status),
+      formatDate(item.updated_at)
+    ]));
+    return pageHead("Infrastructure","Compute, storage, networking and managed platform resources.") +
+      `<article class="card">${table(["Resource","Provider","Type","Region","Status","Updated"],rows,"No infrastructure resources reported.")}</article>
+      <div class="notice" style="margin-top:15px">Infrastructure changes must be submitted to authorized backend operations. This interface does not expose provider credentials.</div>`;
+  }
+
+  async function loadDomains() {
+    const data = await get("/domains");
+    const items = data.items || data.domains || [];
+    const rows = items.map(item => row([
+      `<b>${escapeHTML(item.domain)}</b>`,
+      escapeHTML(item.zone || "—"),
+      escapeHTML(item.provider || "—"),
+      pill(item.status),
+      formatDate(item.expires_at),
+      escapeHTML(item.ssl_status || "—")
+    ]));
+    return pageHead("Domains & DNS","Manage registered domains, DNS zones and certificate status.") +
+      `<article class="card">${table(["Domain","Zone","Provider","Status","Expires","TLS / SSL"],rows,"No domains registered.")}</article>
+      <div class="notice" style="margin-top:15px">DNS record editing and certificate issuance should be implemented as validated, audited backend operations.</div>`;
+  }
+
+  async function loadAccess() {
+    const data = await get("/access/users");
+    const items = data.items || data.users || [];
+    const rows = items.map(item => row([
+      escapeHTML(item.name || "—"),
+      escapeHTML(item.email),
+      escapeHTML(item.role || "—"),
+      pill(item.status),
+      formatDate(item.last_login_at),
+      can("access.manage") ? `<button class="btn" data-action="edit-user" data-id="${escapeHTML(item.id)}">Manage</button>` : "—"
+    ]));
+    return pageHead("Access control","Review user identities, roles and access state.") +
+      `<article class="card">${table(["User","Email","Role","Status","Last login",""],rows,"No users returned.")}</article>
+      <div class="notice" style="margin-top:15px">Role enforcement must happen on the API for every request. Hiding controls in this interface is not an authorization boundary.</div>`;
+  }
+
+  async function loadAudit() {
+    const data = await get("/audit?limit=100");
+    const items = data.items || data.events || [];
+    const rows = items.map(item => row([
+      formatDate(item.created_at),
+      escapeHTML(item.actor || item.user || "System"),
+      escapeHTML(item.action),
+      escapeHTML(item.resource || "—"),
+      escapeHTML(item.ip_address || "—"),
+      pill(item.result || item.status || "Recorded")
+    ]));
+    return pageHead("Audit log","Security-relevant activity and administrative operation history.") +
+      `<article class="card">${table(["Timestamp","Actor","Action","Resource","Source IP","Result"],rows,"No audit events returned.")}</article>`;
+  }
+
+  async function loadSettings() {
+    const data = await get("/settings");
+    return pageHead("Platform settings","Configuration metadata and operational preferences.") +
+      `<div class="grid two">
+        <article class="card"><h2>Platform configuration</h2>
+          <div class="service"><span>Platform</span><b>GAIHP</b></div>
+          <div class="service"><span>Domain</span><b>1989shack.com</b></div>
+          <div class="service"><span>Platform ID</span><b class="mono">1989SHACK-GAIH</b></div>
+          <div class="service"><span>Origin ID</span><b class="mono">1989SHACK-ORIGIN-CORE</b></div>
+          <div class="service"><span>Environment</span><b>${escapeHTML(data.environment || "Not configured")}</b></div>
+          <div class="service"><span>API version</span><b>${escapeHTML(data.api_version || "—")}</b></div>
+        </article>
+        <article class="card"><h2>Security posture</h2>
+          <div class="service"><span>Session authentication</span>${pill(data.authentication || "Backend managed")}</div>
+          <div class="service"><span>MFA policy</span>${pill(data.mfa_policy || "Not reported")}</div>
+          <div class="service"><span>Audit logging</span>${pill(data.audit_logging ? "Active" : "Not reported")}</div>
+          <div class="service"><span>Transport security</span>${pill(location.protocol === "https:" ? "HTTPS" : "Not HTTPS")}</div>
+        </article>
+      </div>
+      <div class="notice" style="margin-top:15px">Sensitive configuration, secrets, provider credentials and signing keys must be managed through the backend's secret-management system—not in this page.</div>`;
+  }
+
+  const pages = {
+    overview: loadOverview,
+    services: loadServices,
+    deployments: loadDeployments,
+    infrastructure: loadInfrastructure,
+    domains: loadDomains,
+    access: loadAccess,
+    audit: loadAudit,
+    settings: loadSettings
+  };
+
+  async function navigate(page) {
+    if (!pages[page]) return;
+    state.page = page;
+    $("#breadcrumb").textContent = page.charAt(0).toUpperCase() + page.slice(1);
+    $$(".nav-btn").forEach(button => button.classList.toggle("active", button.dataset.page === page));
+    $("#sidebar").classList.remove("open");
+    $("#pageContent").innerHTML = `<div class="card empty">Loading ${escapeHTML(page)}…</div>`;
+    clearNotice();
+    try {
+      $("#pageContent").innerHTML = await pages[page]();
+      setApiState(true);
+    } catch (error) {
+      $("#pageContent").innerHTML = `<div class="card"><h2>Unable to load ${escapeHTML(page)}</h2><p>${escapeHTML(error.message)}</p><button class="btn" data-action="refresh">Try again</button></div>`;
+      if (error.message !== "Authentication required") setApiState(false, "API request failed");
+    }
+  }
+
+  async function refresh() {
+    state.cache = {};
+    await navigate(state.page);
+  }
+
+  async function performAction(action, id) {
+    if (state.busy) return;
+    const definitions = {
+      "new-deployment": {
+        title:"Create deployment",
+        message:"Submit a deployment request to the GAIHP API?",
+        method:"POST", path:"/deployments", permission:"deployments.create",
+        body:{}
+      },
+      rollback: {
+        title:"Request rollback",
+        message:"Request a rollback for this deployment? The backend will validate the target and permissions.",
+        method:"POST", path:`/deployments/${encodeURIComponent(id)}/rollback`,
+        permission:"deployments.manage", body:{}
+      }
+    };
+    const definition = definitions[action];
+    if (!definition) {
+      if (action === "service-details") {
+        try {
+          const result = await api(`/services/${encodeURIComponent(id)}`);
+          alert(JSON.stringify(result, null, 2));
+        } catch (error) { notice(error.message, "error"); }
+      } else if (action === "edit-user") {
+        notice("User management requires a configured access-management workflow in the backend.");
+      }
+      return;
+    }
+
+    if (!can(definition.permission)) {
+      notice("Your account does not have permission to perform this operation.", "error");
+      return;
+    }
+    if (!confirm(definition.message)) return;
+
+    state.busy = true;
+    try {
+      await api(definition.path, {
+        method:definition.method,
+        body:JSON.stringify(definition.body)
+      });
+      notice(`${definition.title} request accepted by the API.`, "success");
+      await refresh();
+    } catch (error) {
+      notice(`${definition.title} failed: ${error.message}`, "error");
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  $("#loginForm").addEventListener("submit", signIn);
+  $("#logoutButton").addEventListener("click", signOut);
+  $("#refreshButton").addEventListener("click", refresh);
+  $("#menuButton").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+  $("#mainNav").addEventListener("click", event => {
+    const button = event.target.closest("[data-page]");
+    if (button) navigate(button.dataset.page);
+  });
+
+  $("#pageContent").addEventListener("click", event => {
+    const pageButton = event.target.closest("[data-page-link]");
+    if (pageButton) return navigate(pageButton.dataset.pageLink);
+    const actionButton = event.target.closest("[data-action]");
+    if (actionButton) performAction(actionButton.dataset.action, actionButton.dataset.id);
+  });
+
+  async function start() {
+    if (location.protocol !== "https:" && location.hostname !== "localhost") {
+      notice("Warning: this control plane is not using HTTPS. Do not sign in until TLS is configured.", "error");
+    }
+    if (await loadSession()) await navigate("overview");
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>
