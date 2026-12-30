@@ -213,7 +213,7 @@ grant insert (
   portfolio_url, avatar_url, is_public
 ) on public.builderhub_profiles to authenticated;
 grant update (
-  account_type, display_name, bio, location, skills,
+  firebase_uid, account_type, display_name, bio, location, skills,
   portfolio_url, avatar_url, is_public
 ) on public.builderhub_profiles to authenticated;
 
