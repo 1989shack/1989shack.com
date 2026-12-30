@@ -188,7 +188,7 @@ begin
   );
 end;
 $function$;
-revoke all on function public.gaihp_control_plane_snapshot() from public, anon;
+revoke all on function public.gaihp_control_plane_snapshot() from public, anon, authenticated;
 grant execute on function public.gaihp_control_plane_snapshot() to authenticated;
 
 create or replace function public.gaihp_request_deployment(
@@ -307,5 +307,5 @@ begin
   );
 end;
 $function$;
-revoke all on function public.gaihp_request_deployment(text,text,text,text,text,text,text) from public, anon;
+revoke all on function public.gaihp_request_deployment(text,text,text,text,text,text,text) from public, anon, authenticated;
 grant execute on function public.gaihp_request_deployment(text,text,text,text,text,text,text) to authenticated;
