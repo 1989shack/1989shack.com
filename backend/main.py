@@ -11,7 +11,7 @@ import base64
 import json
 import os
 import time
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
@@ -58,6 +58,16 @@ class ProjectCreate(BaseModel):
 class SupportTicketCreate(BaseModel):
     subject: str = Field(min_length=3, max_length=180)
     initial_message: str = Field(min_length=5, max_length=10000)
+
+
+class DeploymentRequestCreate(BaseModel):
+    service_slug: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
+    environment: Literal["development", "staging"]
+    version: str | None = Field(default=None, max_length=64)
+    source: Literal["github", "render", "vercel", "manual"] = "github"
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,40}$")
+    commit_message: str | None = Field(default=None, max_length=240)
+    idempotency_key: str = Field(min_length=16, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
 
 
 def supabase_config() -> tuple[str, str] | None:
@@ -388,7 +398,69 @@ async def control_plane_access(authorization: str | None = Header(default=None, 
     context = await user_context_from_token(authorization)
     required_roles = ["admin", "platform_operator"]
     allowed = any(role in required_roles for role in context["roles"])
-    return {"allowed": allowed, "required_roles": required_roles, "roles": context["roles"], "mutations_enabled": False}
+    return {
+        "allowed": allowed,
+        "required_roles": required_roles,
+        "roles": context["roles"],
+        "read_enabled": os.getenv("GAIHP_CONTROL_PLANE_READ_ENABLED", "false").lower() == "true",
+        "deployment_requests_enabled": os.getenv("GAIHP_CONTROL_PLANE_QUEUE_ENABLED", "false").lower() == "true",
+        "mutations_enabled": False,
+    }
+
+
+async def require_control_plane_operator(authorization: str | None) -> dict[str, Any]:
+    context = await user_context_from_token(authorization)
+    if not any(role in ("admin", "platform_operator") for role in context["roles"]):
+        raise HTTPException(status_code=403, detail="An assigned admin or platform_operator role is required.")
+    return context
+
+
+@app.get("/api/v1/control-plane/overview", tags=["control-plane"])
+async def control_plane_overview(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> Any:
+    if os.getenv("GAIHP_CONTROL_PLANE_READ_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=503, detail="Control-plane read API is disabled until the audited schema migration is applied.")
+    await require_control_plane_operator(authorization)
+    headers = authenticated_headers(authorization)
+    try:
+        response = await supabase_post(
+            "/rest/v1/rpc/gaihp_control_plane_snapshot",
+            headers=headers,
+            payload={},
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Control-plane inventory is unavailable.")
+    return ensure_supabase_success(response, operation="control-plane overview")
+
+
+@app.post("/api/v1/control-plane/deployment-requests", status_code=202, tags=["control-plane"])
+async def control_plane_deployment_request(
+    request: DeploymentRequestCreate,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> Any:
+    if os.getenv("GAIHP_CONTROL_PLANE_QUEUE_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=503, detail="Deployment request queue is disabled until the audited schema migration is applied.")
+    await require_control_plane_operator(authorization)
+    headers = authenticated_headers(authorization)
+    payload = {
+        "p_service_slug": request.service_slug,
+        "p_environment": request.environment,
+        "p_version": request.version,
+        "p_source": request.source,
+        "p_commit_sha": request.commit_sha,
+        "p_commit_message": request.commit_message,
+        "p_idempotency_key": request.idempotency_key,
+    }
+    try:
+        response = await supabase_post(
+            "/rest/v1/rpc/gaihp_request_deployment",
+            headers=headers,
+            payload=payload,
+        )
+    except (httpx.RequestError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Deployment request queue is unavailable.")
+    return ensure_supabase_success(response, operation="deployment request")
 
 
 async def readiness_response() -> JSONResponse:
