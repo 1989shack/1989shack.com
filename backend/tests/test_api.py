@@ -228,6 +228,41 @@ def test_public_marketplace_projects_are_read_only_and_published_only(monkeypatc
     assert response.json()[0]["id"] == "p-1"
 
 
+def test_public_marketplace_project_detail_never_exposes_owner_firebase_uid(monkeypatch):
+    marketplace_config(monkeypatch)
+    async def fake_get(path, *, headers, params=None):
+        assert path == "/rest/v1/builderhub_projects"
+        assert "owner_firebase_uid" not in params["select"]
+        return FakeResponse(200, [{
+            "id": "p-1",
+            "title": "Community Hall",
+            "owner_firebase_uid": "private-firebase-uid",
+            "status": "published",
+        }])
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/marketplace/projects/p-1")
+    assert response.status_code == 200
+    assert "owner_firebase_uid" not in response.json()
+    assert response.json()["id"] == "p-1"
+
+
+def test_public_marketplace_builder_detail_never_exposes_firebase_uid(monkeypatch):
+    marketplace_config(monkeypatch)
+    async def fake_get(path, *, headers, params=None):
+        assert path == "/rest/v1/builderhub_profiles"
+        assert "firebase_uid" not in params["select"]
+        return FakeResponse(200, [{
+            "id": "profile-77",
+            "display_name": "Builder 77",
+            "firebase_uid": "private-firebase-uid",
+        }])
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/marketplace/builders/profile-77")
+    assert response.status_code == 200
+    assert "firebase_uid" not in response.json()
+    assert response.json()["id"] == "profile-77"
+
+
 def test_marketplace_project_creation_is_bound_to_verified_firebase_uid(monkeypatch):
     marketplace_config(monkeypatch)
     token = marketplace_firebase_token()
@@ -258,7 +293,7 @@ def test_marketplace_project_creation_is_bound_to_verified_firebase_uid(monkeypa
     )
     assert response.status_code == 201
     assert captured["payload"]["owner_firebase_uid"] == "builderhub-user-1"
-    assert captured["payload"]["status"] == "published"
+    assert "status" not in captured["payload"]  # database default owns initial publication state
     assert captured["headers"]["Authorization"] == f"Bearer {token}"
 
 
