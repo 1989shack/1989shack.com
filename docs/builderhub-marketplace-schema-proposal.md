@@ -242,6 +242,28 @@ create policy builderhub_profiles_owner_insert
     and firebase_uid = (select auth.jwt() ->> 'sub')
   );
 
+create or replace function private.touch_builderhub_updated_at()
+returns trigger
+language plpgsql
+set search_path to ''
+as $function$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$function$;
+revoke all on function private.touch_builderhub_updated_at() from public, anon, authenticated;
+
+drop trigger if exists builderhub_projects_touch_updated_at on public.builderhub_projects;
+create trigger builderhub_projects_touch_updated_at
+before update on public.builderhub_projects
+for each row execute function private.touch_builderhub_updated_at();
+
+drop trigger if exists builderhub_profiles_touch_updated_at on public.builderhub_profiles;
+create trigger builderhub_profiles_touch_updated_at
+before update on public.builderhub_profiles
+for each row execute function private.touch_builderhub_updated_at();
+
 create policy builderhub_profiles_owner_update
   on public.builderhub_profiles for update to authenticated
   using (
