@@ -17,7 +17,6 @@ router = APIRouter()
 DECRYPTOR_URL = "http://127.0.0.1:18080/decrypt"
 MAX_BODY_BYTES = 65536
 TOKEN_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-DB_SCHEMA = "gaihp_private"
 
 
 def is_configured() -> bool:
