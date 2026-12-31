@@ -27,4 +27,4 @@ RUN chown app:app /app/google-pay-verifier.jar
 USER app
 
 # Render supplies PORT. The default also supports local Docker runs.
-CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port \${PORT:-10000}"]
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]
