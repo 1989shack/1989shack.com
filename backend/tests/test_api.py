@@ -136,6 +136,7 @@ def test_google_pay_notification_rejects_wrong_target(monkeypatch):
             "targetNotificationUrl": "https://attacker.example/token/notification/token-123",
             "timestamp": "2025-03-28T07:53:12.39Z",
             "apiVersion": 1,
+            "apiVersionMinor": 0,
             "merchantTokenId": "token-123",
             "cardUpdateInfo": {"tokenState": "DISABLED"},
         }
