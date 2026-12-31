@@ -59,7 +59,8 @@ def test_receiver_returns_google_success_acknowledgment(monkeypatch):
     configure(monkeypatch)
 
     async def fake_decrypt(raw):
-        assert b'"protocolVersion": "ECv2"' in raw
+        import json
+        assert json.loads(raw)["protocolVersion"] == "ECv2"
         return decrypted_message()
 
     async def fake_persist(**kwargs):
