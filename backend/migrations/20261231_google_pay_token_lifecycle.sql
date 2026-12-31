@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS gaihp_google_pay_merchant_tokens (
     token_state TEXT NOT NULL DEFAULT 'ACTIVE'
         CHECK (token_state IN ('ACTIVE', 'DISABLED')),
     is_in_use BOOLEAN NOT NULL DEFAULT TRUE,
+    is_in_use BOOLEAN NOT NULL DEFAULT TRUE,
     last_notification_timestamp TIMESTAMPTZ,
     last_message_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
