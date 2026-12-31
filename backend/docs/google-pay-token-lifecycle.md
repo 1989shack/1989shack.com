@@ -45,7 +45,7 @@ Configure these values only on the Render staging service. Never commit them.
 | \`GOOGLE_PAY_ECV2_PRIVATE_KEY_PKCS8_BASE64\` | Primary PKCS#8 EC private key, base64 encoded |
 | \`GOOGLE_PAY_ECV2_PRIVATE_KEY_PKCS8_BASE64_SECONDARY\` | Optional previous key during rotation |
 | \`GOOGLE_PAY_ECV2_ENV\` | \`TEST\` for staging; \`PRODUCTION\` only after separate approval |
-| \`GOOGLE_PAY_NOTIFICATION_URL_TEMPLATE\` | Exact URL template, e.g. \`https://api.1989shack.com/token/notification/{merchantTokenId}\` |
+| \`GOOGLE_PAY_NOTIFICATION_URL_TEMPLATE\` | Exact URL template, e.g. \`https://one989shack-gaihp-origin-core-staging.onrender.com/token/notification/{merchantTokenId}\` |
 | \`DATABASE_URL\` | Dedicated non-production PostgreSQL connection string |
 
 The staging service should use Google's TEST signing-key set and a test merchant encryption key. Do not set production credentials on staging.
