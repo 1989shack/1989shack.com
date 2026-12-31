@@ -11,7 +11,7 @@ from typing import Any
 
 import asyncpg
 from fastapi import FastAPI
-from google_pay_lifecycle import router as google_pay_router
+from google_pay_tlm import router as google_pay_router
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -232,6 +232,3 @@ async def readiness() -> JSONResponse:
 async def api_readiness() -> JSONResponse:
     return await readiness_response()
 
-
-from google_pay_tlm import router as google_pay_router
-app.include_router(google_pay_router)
