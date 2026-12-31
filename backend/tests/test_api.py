@@ -87,6 +87,7 @@ def test_readiness_runs_a_bounded_read_only_database_probe(monkeypatch):
 
 def _configure_google_pay(monkeypatch):
     monkeypatch.setenv("GOOGLE_PAY_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test.invalid/db")
     monkeypatch.setenv("GOOGLE_PAY_MERCHANT_ID", "test-merchant")
     monkeypatch.setenv("GOOGLE_PAY_PRIVATE_KEY_PKCS8", "test-private-key")
     monkeypatch.setenv("GOOGLE_PAY_NOTIFICATION_BASE_URL", "https://staging.example.com/token/notification")
