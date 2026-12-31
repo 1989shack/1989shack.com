@@ -50,3 +50,8 @@ No schema migrations, table writes, user provisioning, role assignments, DNS cha
 ## Security boundary
 
 The public catalog is informational. It is not an admin API. No administrative action, private data read, role mutation, deployment operation, or business write is exposed by Phase 1. The existing PHP application and database are left unchanged.
+
+
+## Google Pay Token Lifecycle integration
+
+The existing GAIHP Origin Core API now includes a fail-closed Google Pay ECv2 Token Lifecycle notification route. Merchant-scoped token and notification metadata are stored in the private `gaihp_private` schema of the existing `1989SHACK` Supabase project. RLS is enabled and Data API access is revoked for `anon` and `authenticated`. Activation remains gated on a verified merchant ID, ECv2 private key, database connection, exact callback URL, trusted token enrollment, and a provider-signed TEST notification.
