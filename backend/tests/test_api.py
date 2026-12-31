@@ -104,6 +104,7 @@ def test_google_pay_notification_returns_matching_success_ack(monkeypatch):
             "targetNotificationUrl": "https://staging.example.com/token/notification/token-123",
             "timestamp": "2025-03-28T07:53:12.39Z",
             "apiVersion": 1,
+            "apiVersionMinor": 0,
             "merchantTokenId": "token-123",
             "cardUpdateInfo": {"tokenState": "DISABLED"},
         }
