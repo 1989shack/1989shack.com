@@ -28,4 +28,4 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - run: mvn -B -f backend/google-pay-verifier/pom.xml package
+      - run: mvn -B -f backend/google-pay-crypto/pom.xml package
