@@ -136,10 +136,10 @@ async def apply_notification(
     notification: dict[str, Any], path_token_id: str, encrypted_payload: dict[str, Any]
 ) -> tuple[str, str]:
     """Apply one authenticated notification transactionally and idempotently."""
-    _validate_target_url(notification, path_token_id)
     message_id, token_id, timestamp, new_state = _parse_notification(
         notification, path_token_id
     )
+    _validate_target_url(notification, path_token_id)
     dsn = os.getenv("DATABASE_URL")
     if not dsn:
         raise RuntimeError("Database is not configured")
