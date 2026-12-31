@@ -11,6 +11,7 @@ from typing import Any
 
 import asyncpg
 from fastapi import FastAPI
+from google_pay_lifecycle import router as google_pay_router
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -27,6 +28,8 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url=None,
 )
+
+app.include_router(google_pay_router)
 
 allowed_origins = [
     origin.strip().rstrip("/")
