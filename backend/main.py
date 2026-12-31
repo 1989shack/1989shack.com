@@ -11,7 +11,7 @@ from typing import Any
 
 import asyncpg
 from fastapi import FastAPI
-from google_pay_tlm import router as google_pay_router
+from google_pay_tlm import is_configured as google_pay_is_configured, router as google_pay_router
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -96,7 +96,7 @@ def platform_catalog() -> dict[str, Any]:
                 "id": "google_pay_tlm",
                 "name": "Google Pay token lifecycle receiver",
                 "role": "Verified ECv2 token status notifications",
-                "status": "configured" if os.getenv("GOOGLE_PAY_ENABLED", "").lower() == "true" else "disabled_pending_configuration",
+                "status": "configured" if google_pay_is_configured() else "disabled_pending_configuration",
             },
             {
                 "id": "control_plane",
@@ -109,7 +109,7 @@ def platform_catalog() -> dict[str, Any]:
             "public_catalog": True,
             "liveness": True,
             "database_readiness_probe": True,
-            "google_pay_token_lifecycle_notifications": os.getenv("GOOGLE_PAY_ENABLED", "").lower() == "true",
+            "google_pay_token_lifecycle_notifications": google_pay_is_configured(),
             "firebase_token_verification": False,
             "authenticated_control_plane": False,
             "business_data_operations": False,
