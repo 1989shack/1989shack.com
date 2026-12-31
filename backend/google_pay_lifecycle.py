@@ -62,7 +62,14 @@ async def decrypt_ecv2(encrypted_payload: dict[str, Any]) -> dict[str, Any]:
             process.communicate(json.dumps({"payload": encrypted_payload}).encode("utf-8")),
             timeout=20,
         )
-    except (OSError, asyncio.TimeoutError) as exc:
+    except asyncio.TimeoutError as exc:
+        try:
+            process.kill()
+            await process.wait()
+        except Exception:
+            pass
+        raise RuntimeError("ECv2 verifier timed out") from exc
+    except OSError as exc:
         raise RuntimeError("ECv2 verifier is unavailable") from exc
 
     if process.returncode != 0:
