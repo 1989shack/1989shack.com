@@ -31,7 +31,7 @@ def decrypted_message():
     return {
         "messageId": "message-123",
         "targetNotificationUrl": (
-            "https://one989shack-gaihp-origin-core-staging.onrender.com/"
+            "https://merchant.example/"
             "token/notification/token-123"
         ),
         "timestamp": "2025-03-28T07:53:12.39Z",
@@ -49,6 +49,7 @@ def test_receiver_fails_closed_when_not_configured(monkeypatch):
         "GOOGLE_PAY_MERCHANT_ID",
         "GOOGLE_PAY_PRIVATE_KEY_PKCS8",
         "GOOGLE_PAY_NOTIFICATION_BASE_URL",
+        "GOOGLE_PAY_ENVIRONMENT",
     ):
         monkeypatch.delenv(key, raising=False)
     response = client.post("/token/notification/token-123", json=encrypted_envelope())
