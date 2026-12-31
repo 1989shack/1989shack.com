@@ -205,9 +205,9 @@ async def google_pay_token_notification(
 
     try:
         message = await decrypt_google_pay_payload(raw)
-    except RuntimeError as exc:
+    except (RuntimeError, httpx.HTTPError) as exc:
         raise HTTPException(503, "Notification verification unavailable") from exc
-    except (ValueError, httpx.HTTPError) as exc:
+    except ValueError as exc:
         raise HTTPException(400, "Notification verification failed") from exc
 
     message_id = message.get("messageId")
