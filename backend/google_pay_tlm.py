@@ -130,7 +130,7 @@ async def persist_token_notification(
             )
             if token is None:
                 status = "TOKEN_NOT_FOUND"
-            elif not token["is_in_use"] and token_state != "ACTIVE":
+            elif not token["is_in_use"]:
                 status = "TOKEN_NOT_IN_USE"
             else:
                 previous = token["last_notification_timestamp"]
@@ -153,7 +153,6 @@ async def persist_token_notification(
                             """
                             UPDATE gaihp_google_pay_merchant_tokens
                             SET token_state = $2,
-                                is_in_use = ($2 = 'ACTIVE'),
                                 last_notification_timestamp = $3,
                                 last_message_id = $4,
                                 updated_at = NOW()
