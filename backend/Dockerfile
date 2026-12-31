@@ -19,4 +19,4 @@ COPY --from=google-pay-build /build/target/google-pay-crypto.jar /opt/google-pay
 COPY --chown=app:app . .
 USER app
 EXPOSE 10000
-CMD ["sh", "-c", "java -jar /opt/google-pay-crypto.jar & exec uvicorn main:app --host 0.0.0.0 --port \${PORT:-10000}"]
+CMD java -jar /opt/google-pay-crypto.jar & exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}
