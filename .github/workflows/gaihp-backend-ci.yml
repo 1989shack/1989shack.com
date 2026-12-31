@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/gaihp-origin-core-phase1-20261228
+      - feature/google-pay-tlm-1989shack-20261231
   pull_request:
     branches:
       - main
