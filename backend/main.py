@@ -18,6 +18,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from google_pay_tlm import is_configured as google_pay_is_configured, router as google_pay_router
 
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.4.0"
@@ -33,6 +34,8 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url=None,
 )
+
+app.include_router(google_pay_router)
 
 allowed_origins = [
     origin.strip().rstrip("/")
@@ -157,6 +160,7 @@ def platform_catalog() -> dict[str, Any]:
     """Return public-safe component state without environment values or secrets."""
     config = supabase_config()
     firebase_project_configured = bool(os.getenv("FIREBASE_PROJECT_ID", "").strip())
+    google_pay_configured = google_pay_is_configured()
     public_origin = os.getenv("GAIHP_PUBLIC_ORIGIN", "").strip().rstrip("/")
     return {
         "platform": "GAIHP",
@@ -171,6 +175,7 @@ def platform_catalog() -> dict[str, Any]:
             {"id": "database", "name": "Supabase PostgreSQL", "role": "Platform persistence and row-level authorization", "status": "data_api_configured_probe_pending" if config else "not_configured"},
             {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "project_configured_verification_pending" if firebase_project_configured else "not_configured"},
             {"id": "control_plane", "name": "GAIHP Control Plane", "role": "Protected administration, policy and audit", "status": "access_check_available_mutations_disabled"},
+            {"id": "google_pay_tlm", "name": "Google Pay Token Lifecycle", "role": "Verified merchant token lifecycle notifications", "status": "configured" if google_pay_configured else "disabled_pending_database_and_credentials"},
             {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured else "not_configured"},
             {"id": "orchestration", "name": "Service orchestration", "role": "Service lifecycle, health supervision and recovery", "status": "monitoring_and_lifecycle_setup_pending"},
         ],
@@ -181,6 +186,7 @@ def platform_catalog() -> dict[str, Any]:
             "firebase_session_validation_via_supabase": bool(config and firebase_project_configured),
             "authenticated_identity_context": True,
             "control_plane_access_check": True,
+            "google_pay_token_lifecycle_notifications": google_pay_configured,
             "control_plane_mutations": False,
             "business_data_operations": bool(config and firebase_project_configured),
             "service_orchestration": False,
