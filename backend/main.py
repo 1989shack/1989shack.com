@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 SERVICE_NAME = "1989shack-gaihp-api"
-API_VERSION = "0.2.0"
+API_VERSION = "0.3.0"
 
 app = FastAPI(
     title="1989SHACK GAIHP Origin Core API",
@@ -41,7 +41,7 @@ if allowed_origins:
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
         allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
     )
@@ -93,6 +93,12 @@ def platform_catalog() -> dict[str, Any]:
                 ),
             },
             {
+                "id": "google_pay_tlm",
+                "name": "Google Pay token lifecycle receiver",
+                "role": "Verified ECv2 token status notifications",
+                "status": "configured" if os.getenv("GOOGLE_PAY_ENABLED", "").lower() == "true" else "disabled_pending_configuration",
+            },
+            {
                 "id": "control_plane",
                 "name": "GAIHP Control Plane",
                 "role": "Protected administration, policy and audit",
@@ -103,6 +109,7 @@ def platform_catalog() -> dict[str, Any]:
             "public_catalog": True,
             "liveness": True,
             "database_readiness_probe": True,
+            "google_pay_token_lifecycle_notifications": os.getenv("GOOGLE_PAY_ENABLED", "").lower() == "true",
             "firebase_token_verification": False,
             "authenticated_control_plane": False,
             "business_data_operations": False,
@@ -224,3 +231,7 @@ async def readiness() -> JSONResponse:
 @app.get("/api/v1/ready", tags=["diagnostics"])
 async def api_readiness() -> JSONResponse:
     return await readiness_response()
+
+
+from google_pay_tlm import router as google_pay_router
+app.include_router(google_pay_router)
