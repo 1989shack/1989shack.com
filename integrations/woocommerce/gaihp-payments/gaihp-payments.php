@@ -25,7 +25,7 @@ function gaihp_wc_init_gateway() {
             $this->method_title       = __( 'GAIHP Payments', 'gaihp' );
             $this->method_description = __( 'Routes checkout through your approved GAIHP payment provider.', 'gaihp' );
             $this->has_fields         = false;
-            $this->supports           = array( 'products', 'refunds' );
+            $this->supports           = array( 'products' );
             $this->init_form_fields();
             $this->init_settings();
             $this->title        = $this->get_option( 'title', 'Mobile Money / Card (GAIHP)' );
