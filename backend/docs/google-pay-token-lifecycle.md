@@ -81,3 +81,24 @@ The inspected FastAPI API did not contain a checkout/MIT authorization path. Any
 ## Merchant scoping and private schema hardening — 2026-12-31
 
 Both lifecycle tables are scoped by `merchant_id`; the runtime uses the configured Google Pay Merchant ID for all reads and writes. Tables live in the non-exposed `gaihp_private` schema, have RLS enabled, and explicitly revoke grants from `PUBLIC`, `anon`, and `authenticated`. The webhook stores only event metadata and the SHA-256 digest of the encrypted envelope. The token enrollment path remains a separate prerequisite; no token rows are seeded by this migration.
+
+
+## Security remediation — 2027-01-01
+
+The follow-up remediation is isolated on branch `fix/google-pay-tlm-security-remediation-20270101`. It does not edit or replay the already-applied production migration.
+
+- Event idempotency now targets the composite key `(merchant_id, message_id)`.
+- Request bodies are consumed as bounded ASGI stream chunks; an oversized Content-Length is rejected before reading.
+- PostgreSQL connections use a bounded asyncpg pool and a validating TLS context rather than `ssl=require`.
+- Google key-fetch I/O failures are returned as retryable HTTP 503; invalid signatures/decryption remain HTTP 400. Java normalizes the environment and merchant ID consistently and exposes a loopback health endpoint.
+- Previously ineligible event records (`TOKEN_NOT_FOUND`, `TOKEN_NOT_IN_USE`) are reevaluated on redelivery. Google lifecycle state/timestamp updates are recorded for known tokens even when the merchant-owned `is_in_use` flag is false.
+- Equal-timestamp events are ordered deterministically by message ID.
+- API readiness now probes the Java verifier when Google Pay is configured; general liveness remains separate.
+
+### Provider-schema review corrections
+
+Google's published LCM schema explicitly names the timestamp field `timestamp`, not `notificationTimestamp`. It documents `DISABLED` as the only explicit `tokenState`; an omitted state with `fpanSuffix` indicates an active token. Therefore the earlier timestamp-field and `SUSPENDED` findings are not valid provider requirements and must not be “fixed” by changing the wire schema or database constraint. See [Google's LCM reference](https://developers.google.com/pay-wallet/products/payments/pay-api/android/reference/token-lifecycle-management).
+
+### Remaining acceptance gates
+
+Python tests, Java/Maven build, independent human review, deployment verification, and a provider-signed Google Pay TEST notification are still required. Google Pay remains disabled until separately authorized prerequisites are met.
