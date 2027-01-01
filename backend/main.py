@@ -18,7 +18,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from google_pay_tlm import (\n    decryptor_probe as google_pay_decryptor_probe,\n    is_configured as google_pay_is_configured,\n    router as google_pay_router,\n)
+from google_pay_tlm import (
+    decryptor_probe as google_pay_decryptor_probe,\n    is_configured as google_pay_is_configured,\n    router as google_pay_router,\n)
 
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.4.0"
