@@ -252,6 +252,8 @@ async def create_payment(
     request: Request,
     api_key: str | None = Header(default=None, alias="X-GAIHP-API-Key"),
 ) -> dict[str, Any]:
+    if len(json.dumps(payload.metadata, separators=(",", ":"))) > 8192:
+        raise HTTPException(413, "Payment metadata is too large")
     merchant = await _merchant_from_api_key(api_key)
     if str(merchant["id"]) != str(payload.merchant_id):
         raise HTTPException(403, "API key is not authorized for this merchant")
@@ -283,6 +285,8 @@ async def create_payment(
                 if provider_row is None:
                     raise HTTPException(404, "Provider account not found for this merchant")
                 provider_code = provider_row["provider_code"]
+                if payload.currency not in PROVIDERS[provider_code]["currencies"]:
+                    raise HTTPException(422, "Currency is not supported by this provider")
             else:
                 provider_code = None
             payment_id = uuid4()
@@ -337,23 +341,6 @@ async def request_refund(
     pool = await _pool()
     async with pool.acquire() as conn:
         async with conn.transaction():
-            payment = await conn.fetchrow(
-                """SELECT id, status, amount_minor, currency FROM gaihp_private.payment_transactions
-                   WHERE id=$1 AND merchant_id=$2 FOR UPDATE""",
-                payment_id, merchant["id"],
-            )
-            if payment is None:
-                raise HTTPException(404, "Payment not found")
-            if payment["status"] not in {"succeeded", "partially_refunded"}:
-                raise HTTPException(409, "Only a confirmed successful payment can be refunded")
-            amount = payload.amount_minor or payment["amount_minor"]
-            refunded = await conn.fetchval(
-                """SELECT COALESCE(SUM(amount_minor),0) FROM gaihp_private.payment_refunds
-                   WHERE payment_id=$1 AND status NOT IN ('rejected','failed')""",
-                payment_id,
-            )
-            if amount + refunded > payment["amount_minor"]:
-                raise HTTPException(422, "Refund exceeds the remaining captured amount")
             prior_refund = await conn.fetchrow(
                 """SELECT id,payment_id,amount_minor,currency,reason,status,created_at
                    FROM gaihp_private.payment_refunds
@@ -361,14 +348,29 @@ async def request_refund(
                 merchant["id"], payload.idempotency_key,
             )
             if prior_refund:
-                if (
-                    prior_refund["payment_id"] != payment_id
-                    or prior_refund["amount_minor"] != amount
-                    or prior_refund["currency"].strip() != payment["currency"].strip()
-                ):
-                    raise HTTPException(409, "Refund idempotency key was already used with different details")
+                if prior_refund["payment_id"] != payment_id:
+                    raise HTTPException(409, "Refund idempotency key was already used for another payment")
+                if payload.amount_minor is not None and prior_refund["amount_minor"] != payload.amount_minor:
+                    raise HTTPException(409, "Refund idempotency key was already used with a different amount")
                 row = prior_refund
             else:
+                payment = await conn.fetchrow(
+                    """SELECT id, status, amount_minor, currency FROM gaihp_private.payment_transactions
+                       WHERE id=$1 AND merchant_id=$2 FOR UPDATE""",
+                    payment_id, merchant["id"],
+                )
+                if payment is None:
+                    raise HTTPException(404, "Payment not found")
+                if payment["status"] not in {"succeeded", "partially_refunded"}:
+                    raise HTTPException(409, "Only a confirmed successful payment can be refunded")
+                amount = payload.amount_minor or payment["amount_minor"]
+                refunded = await conn.fetchval(
+                    """SELECT COALESCE(SUM(amount_minor),0) FROM gaihp_private.payment_refunds
+                       WHERE payment_id=$1 AND status NOT IN ('rejected','failed')""",
+                    payment_id,
+                )
+                if amount + refunded > payment["amount_minor"]:
+                    raise HTTPException(422, "Refund exceeds the remaining captured amount")
                 row = await conn.fetchrow(
                     """INSERT INTO gaihp_private.payment_refunds
                        (merchant_id,payment_id,amount_minor,currency,reason,idempotency_key,status)
