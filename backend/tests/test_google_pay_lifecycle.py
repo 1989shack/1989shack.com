@@ -207,3 +207,105 @@ def test_body_reader_checks_declared_length_before_streaming(monkeypatch):
         },
     )
     assert response.status_code == 413
+
+
+def test_persist_retries_previously_ineligible_events_and_updates_inactive_token(monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    events = {}
+    tokens = {}
+    key = ("merchant-test", "message-retry")
+    timestamp = tlm.parse_timestamp("2025-03-28T07:53:12.39Z")
+    digest = "a" * 64
+
+    class FakeConnection:
+        @asynccontextmanager
+        async def transaction(self):
+            yield
+
+        async def fetchval(self, query, *args):
+            if "INSERT INTO gaihp_private.gaihp_google_pay_notification_events" in query:
+                event_key = (args[0], args[1])
+                if event_key in events:
+                    return None
+                events[event_key] = {
+                    "response_status": "PROCESSING",
+                    "merchant_token_id": args[2],
+                    "notification_timestamp": args[3],
+                    "payload_sha256": args[4],
+                }
+                return args[1]
+            raise AssertionError(query)
+
+        async def fetchrow(self, query, *args):
+            if "FROM gaihp_private.gaihp_private" in query:
+                raise AssertionError(query)
+            if "FROM gaihp_private.gaihp_google_pay_notification_events" in query:
+                return events.get((args[0], args[1]))
+            if "FROM gaihp_private.gaihp_google_pay_merchant_tokens" in query:
+                return tokens.get((args[0], args[1]))
+            raise AssertionError(query)
+
+        async def execute(self, query, *args):
+            if "UPDATE gaihp_private.gaihp_google_pay_merchant_tokens" in query:
+                token = tokens[(args[0], args[1])]
+                if "SET token_state = $3" in query:
+                    token["token_state"] = args[2]
+                    token["last_notification_timestamp"] = args[3]
+                    token["last_message_id"] = args[4]
+                else:
+                    token["last_notification_timestamp"] = args[2]
+                    token["last_message_id"] = args[3]
+            elif "UPDATE gaihp_private.gaihp_google_pay_notification_events" in query:
+                events[(args[0], args[1])]["response_status"] = args[2]
+            else:
+                raise AssertionError(query)
+
+    class FakeAcquire:
+        async def __aenter__(self):
+            return FakeConnection()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    class FakePool:
+        def acquire(self):
+            return FakeAcquire()
+
+    monkeypatch.setattr(tlm, "_get_pool", lambda: asyncio.sleep(0, result=FakePool()))
+
+    async def run():
+        # First delivery arrives before trusted enrollment.
+        status = await tlm.persist_token_notification(
+            merchant_id=key[0], message_id=key[1], merchant_token_id="token-123",
+            request_timestamp=timestamp, token_state="DISABLED", payload_sha256=digest,
+        )
+        assert status == "TOKEN_NOT_FOUND"
+
+        # Enrollment happens later; same Google retry is reevaluated and applied.
+        tokens[("merchant-test", "token-123")] = {
+            "is_in_use": True, "token_state": "ACTIVE",
+            "last_notification_timestamp": None, "last_message_id": None,
+        }
+        status = await tlm.persist_token_notification(
+            merchant_id=key[0], message_id=key[1], merchant_token_id="token-123",
+            request_timestamp=timestamp, token_state="DISABLED", payload_sha256=digest,
+        )
+        assert status == "SUCCESS"
+        assert tokens[("merchant-test", "token-123")]["token_state"] == "DISABLED"
+        assert events[key]["response_status"] == "SUCCESS"
+
+        # Merchant-disabled tokens still record newer Google lifecycle state.
+        second_key = ("merchant-test", "message-inactive")
+        tokens[("merchant-test", "token-123")]["is_in_use"] = False
+        status = await tlm.persist_token_notification(
+            merchant_id=second_key[0], message_id=second_key[1], merchant_token_id="token-123",
+            request_timestamp=tlm.parse_timestamp("2025-03-28T07:53:13Z"),
+            token_state="ACTIVE", payload_sha256="b" * 64,
+        )
+        assert status == "TOKEN_NOT_IN_USE"
+        assert tokens[("merchant-test", "token-123")]["token_state"] == "ACTIVE"
+        assert events[second_key]["response_status"] == "TOKEN_NOT_IN_USE"
+
+    asyncio.run(run())
