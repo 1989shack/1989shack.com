@@ -18,7 +18,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from google_pay_tlm import is_configured as google_pay_is_configured, router as google_pay_router
+from google_pay_tlm import (\n    decryptor_probe as google_pay_decryptor_probe,\n    is_configured as google_pay_is_configured,\n    router as google_pay_router,\n)
 
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.4.0"
@@ -302,10 +302,13 @@ def version() -> dict[str, str]:
 async def platform() -> dict[str, Any]:
     catalog = platform_catalog()
     database = await database_probe()
+    verifier = await google_pay_decryptor_probe()
     for component in catalog["components"]:
         if component["id"] == "database":
             component["status"] = database["status"]
-    catalog["dependencies"] = {"database": database}
+        elif component["id"] == "google_pay_tlm" and google_pay_is_configured():
+            component["status"] = "configured" if verifier["ok"] else "configured_verifier_unavailable"
+    catalog["dependencies"] = {"database": database, "google_pay_verifier": verifier}
     return catalog
 
 
@@ -405,12 +408,21 @@ async def readiness_response() -> JSONResponse:
         "ok": IDENTITY_TOKEN_VERIFIED,
         "provider": "firebase_via_supabase_third_party_auth",
     }
-    ready = database["ok"] and identity["ok"]
+    google_pay_verifier = await google_pay_decryptor_probe()
+    ready = database["ok"] and identity["ok"] and google_pay_verifier["ok"]
     body = {
         "ready": ready,
         "service": SERVICE_NAME,
-        "dependencies": {"database": database, "identity": identity},
-        "disabled_capabilities": ["control_plane_mutations", "service_orchestration"],
+        "dependencies": {
+            "database": database,
+            "identity": identity,
+            "google_pay_verifier": google_pay_verifier,
+        },
+        "disabled_capabilities": [
+            "control_plane_mutations",
+            "service_orchestration",
+            *([] if google_pay_is_configured() else ["google_pay_token_lifecycle_notifications"]),
+        ],
     }
     return JSONResponse(status_code=200 if ready else 503, content=body)
 
