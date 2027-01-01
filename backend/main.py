@@ -18,6 +18,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from payment_api import router as payment_router, close_pool as close_payment_pool
 from google_pay_tlm import (
     close_database_pool as google_pay_close_database_pool,
     decryptor_probe as google_pay_decryptor_probe,
@@ -46,6 +47,7 @@ app.include_router(google_pay_router)
 @app.on_event("shutdown")
 async def close_google_pay_database_pool() -> None:
     await google_pay_close_database_pool()
+    await close_payment_pool()
 
 allowed_origins = [
     origin.strip().rstrip("/")
@@ -445,3 +447,7 @@ async def readiness() -> JSONResponse:
 @app.get("/api/v1/ready", tags=["diagnostics"])
 async def api_readiness() -> JSONResponse:
     return await readiness_response()
+
+
+# Payment routes are present but fail closed until merchant/provider onboarding and adapters are enabled.
+app.include_router(payment_router)
