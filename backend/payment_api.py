@@ -353,71 +353,105 @@ async def request_refund(
 
 @router.post("/webhooks/{provider_code}")
 async def receive_provider_webhook(provider_code: str, request: Request) -> dict[str, Any]:
-    """Generic partner HMAC envelope; PSP-native signatures need provider adapters."""
-    provider = PROVIDERS.get(provider_code)
-    if provider is None:
+    """Verify a GAIHP partner HMAC envelope and apply an account-scoped event.
+
+    PSP-native signature schemes must be implemented by their own adapters;
+    this generic contract is only for partners that sign the exact raw body.
+    """
+    if provider_code not in PROVIDERS:
         raise HTTPException(404, "Unknown provider")
-    raw = await request.body()
-    if len(raw) > 262144:
-        raise HTTPException(413, "Webhook body too large")
-    signature = request.headers.get("x-gaihp-signature", "")
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 262144:
+            raise HTTPException(413, "Webhook body too large")
+    raw = bytes(body)
     try:
         payload = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(400, "Invalid JSON webhook") from exc
     if not isinstance(payload, dict):
         raise HTTPException(400, "Webhook must be a JSON object")
-    secret_ref = payload.get("secret_ref")
-    if not isinstance(secret_ref, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,60}", secret_ref):
-        raise HTTPException(400, "Invalid webhook secret reference")
-    secret = os.getenv(f"GAIHP_WEBHOOK_SECRET_{secret_ref}")
-    if not secret:
-        raise HTTPException(503, "Webhook secret is not configured")
-    expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-    supplied = signature.removeprefix("sha256=")
-    if not hmac.compare_digest(expected, supplied):
-        raise HTTPException(401, "Webhook signature verification failed")
-    required = ("event_id", "merchant_id", "payment_id", "status")
-    if any(not payload.get(field) for field in required):
-        raise HTTPException(400, "Webhook event is missing required fields")
-    if payload["status"] not in WEBHOOK_STATES:
-        raise HTTPException(422, "Unsupported payment status")
     try:
-        merchant_id, payment_id = UUID(payload["merchant_id"]), UUID(payload["payment_id"])
-    except (ValueError, TypeError) as exc:
-        raise HTTPException(400, "Invalid merchant/payment ID") from exc
+        merchant_id = UUID(str(payload["merchant_id"]))
+        provider_account_id = UUID(str(payload["provider_account_id"]))
+        payment_id = UUID(str(payload["payment_id"]))
+    except (KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(400, "Invalid or missing merchant/provider/payment ID") from exc
+    event_id = payload.get("event_id")
+    status = payload.get("status")
+    if not isinstance(event_id, str) or not 1 <= len(event_id) <= 200:
+        raise HTTPException(400, "Invalid provider event ID")
+    if status not in WEBHOOK_STATES:
+        raise HTTPException(422, "Unsupported payment status")
+
     pool = await _pool()
     async with pool.acquire() as conn:
         async with conn.transaction():
+            account = await conn.fetchrow(
+                """SELECT secret_ref, status FROM gaihp_private.payment_provider_accounts
+                   WHERE id=$1 AND merchant_id=$2 AND provider_code=$3 FOR SHARE""",
+                provider_account_id, merchant_id, provider_code,
+            )
+            if account is None or account["status"] != "active":
+                raise HTTPException(403, "Provider account is not active for this merchant")
+            secret_ref = account["secret_ref"]
+            if not isinstance(secret_ref, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,60}", secret_ref):
+                raise HTTPException(503, "Provider webhook secret reference is not configured")
+            secret = os.getenv(f"GAIHP_WEBHOOK_SECRET_{secret_ref}")
+            if not secret:
+                raise HTTPException(503, "Provider webhook secret is not configured")
+            supplied = request.headers.get("x-gaihp-signature", "").removeprefix("sha256=")
+            expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected, supplied):
+                raise HTTPException(401, "Webhook signature verification failed")
+
             inserted = await conn.fetchval(
                 """INSERT INTO gaihp_private.payment_webhook_events
                    (provider_code, provider_event_id, merchant_id, payload_sha256, received_at)
                    VALUES ($1,$2,$3,$4,NOW())
                    ON CONFLICT (provider_code,provider_event_id) DO NOTHING
                    RETURNING provider_event_id""",
-                provider_code, str(payload["event_id"]), merchant_id,
-                hashlib.sha256(raw).hexdigest(),
+                provider_code, event_id, merchant_id, hashlib.sha256(raw).hexdigest(),
             )
             if inserted is None:
                 return {"received": True, "duplicate": True}
             payment = await conn.fetchrow(
                 """SELECT status FROM gaihp_private.payment_transactions
-                   WHERE id=$1 AND merchant_id=$2 FOR UPDATE""",
-                payment_id, merchant_id,
+                   WHERE id=$1 AND merchant_id=$2 AND provider_account_id=$3 FOR UPDATE""",
+                payment_id, merchant_id, provider_account_id,
             )
             if payment is None:
-                raise HTTPException(404, "Payment not found")
+                raise HTTPException(404, "Payment not found for this provider account")
+            previous = payment["status"]
+            transitions = {
+                "requires_provider_setup": {"pending", "requires_action", "succeeded", "failed", "cancelled"},
+                "pending": {"requires_action", "succeeded", "failed", "cancelled"},
+                "requires_action": {"pending", "succeeded", "failed", "cancelled"},
+                "succeeded": {"partially_refunded", "refunded"},
+                "partially_refunded": {"refunded"},
+                "failed": set(), "cancelled": set(), "refunded": set(),
+            }
+            if status != previous and status not in transitions.get(previous, set()):
+                raise HTTPException(409, "Invalid payment state transition")
+            if status != previous:
+                await conn.execute(
+                    """UPDATE gaihp_private.payment_transactions
+                       SET status=$3, updated_at=NOW()
+                       WHERE id=$1 AND merchant_id=$2""",
+                    payment_id, merchant_id, status,
+                )
+                await conn.execute(
+                    """INSERT INTO gaihp_private.payment_events
+                       (merchant_id,payment_id,event_type,from_status,to_status,event_data)
+                       VALUES ($1,$2,'provider.webhook',$3,$4,$5::jsonb)""",
+                    merchant_id, payment_id, previous, status,
+                    json.dumps({"provider": provider_code, "event_id": event_id}),
+                )
             await conn.execute(
-                """UPDATE gaihp_private.payment_transactions
-                   SET status=$3, updated_at=NOW()
-                   WHERE id=$1 AND merchant_id=$2""",
-                payment_id, merchant_id, payload["status"],
+                """UPDATE gaihp_private.payment_webhook_events
+                   SET processed_at=NOW()
+                   WHERE provider_code=$1 AND provider_event_id=$2""",
+                provider_code, event_id,
             )
-            await conn.execute(
-                """INSERT INTO gaihp_private.payment_events
-                   (merchant_id,payment_id,event_type,from_status,to_status,event_data)
-                   VALUES ($1,$2,'provider.webhook',$3,$4,$5::jsonb)""",
-                merchant_id, payment_id, payment["status"], payload["status"],
-                json.dumps({"provider": provider_code, "event_id": payload["event_id"]}),
-            )
-    return {"received": True, "duplicate": False}
+    return {"received": True, "duplicate": False, "status": status}
