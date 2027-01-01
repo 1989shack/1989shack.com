@@ -191,8 +191,8 @@ def test_unknown_token_and_disabled_token_events_can_be_retried_by_persistence(m
     # TOKEN_NOT_FOUND/TOKEN_NOT_IN_USE rows; it locks and reevaluates them.
     import inspect
     source = inspect.getsource(tlm.persist_token_notification)
-    assert "TOKEN_NOT_FOUND" not in source.split("if prior_event[")[0]
-    assert "TOKEN_NOT_IN_USE" not in source.split("if prior_event[")[0]
+    assert 'if prior_event["response_status"] == "SUCCESS":' in source
+    assert 'prior_event["response_status"] == "PROCESSING"' in source
     assert "FOR UPDATE" in source
 
 
