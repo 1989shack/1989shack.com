@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from google_pay_tlm import (
+    close_database_pool as google_pay_close_database_pool,
     decryptor_probe as google_pay_decryptor_probe,
     is_configured as google_pay_is_configured,
     router as google_pay_router,
@@ -40,6 +41,11 @@ app = FastAPI(
 )
 
 app.include_router(google_pay_router)
+
+
+@app.on_event("shutdown")
+async def close_google_pay_database_pool() -> None:
+    await google_pay_close_database_pool()
 
 allowed_origins = [
     origin.strip().rstrip("/")
