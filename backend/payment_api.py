@@ -259,12 +259,20 @@ async def create_payment(
     async with pool.acquire() as conn:
         async with conn.transaction():
             existing = await conn.fetchrow(
-                """SELECT id, status, amount_minor, currency, provider_code, created_at
+                """SELECT id, status, amount_minor, currency, provider_code, provider_account_id, channel, order_reference, created_at
                    FROM gaihp_private.payment_transactions
                    WHERE merchant_id=$1 AND idempotency_key=$2""",
                 payload.merchant_id, payload.idempotency_key,
             )
             if existing:
+                if (
+                    existing["amount_minor"] != payload.amount_minor
+                    or existing["currency"].strip() != payload.currency
+                    or existing["provider_account_id"] != payload.provider_account_id
+                    or existing["channel"] != payload.channel
+                    or existing["order_reference"] != payload.order_reference
+                ):
+                    raise HTTPException(409, "Idempotency key was already used with different payment details")
                 return _json(existing)
             if payload.provider_account_id:
                 provider_row = await conn.fetchrow(
