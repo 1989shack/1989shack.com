@@ -18,6 +18,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from payment_api import router as payment_router, close_pool as close_payment_pool
 from google_pay_tlm import (
     close_database_pool as google_pay_close_database_pool,
     decryptor_probe as google_pay_decryptor_probe,
@@ -46,6 +47,7 @@ app.include_router(google_pay_router)
 @app.on_event("shutdown")
 async def close_google_pay_database_pool() -> None:
     await google_pay_close_database_pool()
+    await close_payment_pool()
 
 allowed_origins = [
     origin.strip().rstrip("/")
@@ -58,7 +60,7 @@ if allowed_origins:
         allow_origins=allowed_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
-        allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID", "X-GAIHP-API-Key", "X-GAIHP-Signature"],
         expose_headers=["X-Request-ID"],
     )
 
@@ -186,6 +188,7 @@ def platform_catalog() -> dict[str, Any]:
             {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "project_configured_verification_pending" if firebase_project_configured else "not_configured"},
             {"id": "control_plane", "name": "GAIHP Control Plane", "role": "Protected administration, policy and audit", "status": "access_check_available_mutations_disabled"},
             {"id": "google_pay_tlm", "name": "Google Pay Token Lifecycle", "role": "Verified merchant token lifecycle notifications", "status": "configured" if google_pay_configured else "disabled_pending_database_and_credentials"},
+            {"id": "payments", "name": "Multi-provider Payments", "role": "Merchant registry, payment ledger, provider webhook inbox and refunds", "status": "foundation_disabled_until_database_and_provider_adapters"},
             {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured else "not_configured"},
             {"id": "orchestration", "name": "Service orchestration", "role": "Service lifecycle, health supervision and recovery", "status": "monitoring_and_lifecycle_setup_pending"},
         ],
@@ -197,6 +200,8 @@ def platform_catalog() -> dict[str, Any]:
             "authenticated_identity_context": True,
             "control_plane_access_check": True,
             "google_pay_token_lifecycle_notifications": google_pay_configured,
+            "payment_intent_registry": False,
+            "live_payment_processing": False,
             "control_plane_mutations": False,
             "business_data_operations": bool(config and firebase_project_configured),
             "service_orchestration": False,
@@ -445,3 +450,7 @@ async def readiness() -> JSONResponse:
 @app.get("/api/v1/ready", tags=["diagnostics"])
 async def api_readiness() -> JSONResponse:
     return await readiness_response()
+
+
+# Payment routes are present but fail closed until merchant/provider onboarding and adapters are enabled.
+app.include_router(payment_router)
