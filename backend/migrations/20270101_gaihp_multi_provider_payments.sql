@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS gaihp_private.payment_webhook_events (
   payload_sha256 CHAR(64) NOT NULL,
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   processed_at TIMESTAMPTZ,
-  UNIQUE (provider_code, provider_event_id)
+  UNIQUE (provider_code, merchant_id, provider_event_id)
 );
 
 CREATE TABLE IF NOT EXISTS gaihp_private.payment_refunds (
