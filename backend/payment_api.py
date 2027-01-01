@@ -354,16 +354,29 @@ async def request_refund(
             )
             if amount + refunded > payment["amount_minor"]:
                 raise HTTPException(422, "Refund exceeds the remaining captured amount")
-            row = await conn.fetchrow(
-                """INSERT INTO gaihp_private.payment_refunds
-                   (merchant_id,payment_id,amount_minor,currency,reason,idempotency_key,status)
-                   VALUES ($1,$2,$3,$4,$5,$6,'requested')
-                   ON CONFLICT (merchant_id,idempotency_key) DO UPDATE
-                   SET idempotency_key=EXCLUDED.idempotency_key
-                   RETURNING id,payment_id,amount_minor,currency,reason,status,created_at""",
-                merchant["id"], payment_id, amount, payment["currency"],
-                payload.reason.strip(), payload.idempotency_key,
+            prior_refund = await conn.fetchrow(
+                """SELECT id,payment_id,amount_minor,currency,reason,status,created_at
+                   FROM gaihp_private.payment_refunds
+                   WHERE merchant_id=$1 AND idempotency_key=$2""",
+                merchant["id"], payload.idempotency_key,
             )
+            if prior_refund:
+                if (
+                    prior_refund["payment_id"] != payment_id
+                    or prior_refund["amount_minor"] != amount
+                    or prior_refund["currency"].strip() != payment["currency"].strip()
+                ):
+                    raise HTTPException(409, "Refund idempotency key was already used with different details")
+                row = prior_refund
+            else:
+                row = await conn.fetchrow(
+                    """INSERT INTO gaihp_private.payment_refunds
+                       (merchant_id,payment_id,amount_minor,currency,reason,idempotency_key,status)
+                       VALUES ($1,$2,$3,$4,$5,$6,'requested')
+                       RETURNING id,payment_id,amount_minor,currency,reason,status,created_at""",
+                    merchant["id"], payment_id, amount, payment["currency"],
+                    payload.reason.strip(), payload.idempotency_key,
+                )
     return {**_json(row), "message": "Refund request recorded; provider execution is not enabled until a verified refund adapter is configured."}
 
 
@@ -425,7 +438,7 @@ async def receive_provider_webhook(provider_code: str, request: Request) -> dict
                 """INSERT INTO gaihp_private.payment_webhook_events
                    (provider_code, provider_event_id, merchant_id, payload_sha256, received_at)
                    VALUES ($1,$2,$3,$4,NOW())
-                   ON CONFLICT (provider_code,provider_event_id) DO NOTHING
+                   ON CONFLICT (provider_code,merchant_id,provider_event_id) DO NOTHING
                    RETURNING provider_event_id""",
                 provider_code, event_id, merchant_id, hashlib.sha256(raw).hexdigest(),
             )
