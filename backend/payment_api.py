@@ -114,6 +114,12 @@ def _api_key_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def verify_hmac_signature(secret: str, raw_body: bytes, supplied: str) -> bool:
+    candidate = supplied.removeprefix("sha256=")
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, candidate)
+
+
 async def _merchant_from_api_key(api_key: str | None) -> asyncpg.Record:
     if not api_key or not api_key.startswith("gaihp_live_"):
         raise HTTPException(401, "A GAIHP merchant API key is required")
@@ -220,12 +226,14 @@ async def register_provider_account(
         raise HTTPException(422, "Unsupported provider code")
     pool = await _pool()
     async with pool.acquire() as conn:
-        owned = await conn.fetchval(
-            "SELECT id FROM gaihp_private.payment_merchants WHERE id=$1 AND owner_firebase_uid=$2",
+        merchant = await conn.fetchrow(
+            "SELECT id, country_code FROM gaihp_private.payment_merchants WHERE id=$1 AND owner_firebase_uid=$2",
             merchant_id, uid,
         )
-        if owned is None:
+        if merchant is None:
             raise HTTPException(404, "Merchant not found")
+        if merchant["country_code"] != provider["country"]:
+            raise HTTPException(422, "This provider is not qualified for the merchant country")
         row = await conn.fetchrow(
             """INSERT INTO gaihp_private.payment_provider_accounts
                (merchant_id, provider_code, provider_merchant_reference, secret_ref, status)
@@ -401,9 +409,8 @@ async def receive_provider_webhook(provider_code: str, request: Request) -> dict
             secret = os.getenv(f"GAIHP_WEBHOOK_SECRET_{secret_ref}")
             if not secret:
                 raise HTTPException(503, "Provider webhook secret is not configured")
-            supplied = request.headers.get("x-gaihp-signature", "").removeprefix("sha256=")
-            expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(expected, supplied):
+            supplied = request.headers.get("x-gaihp-signature", "")
+            if not verify_hmac_signature(secret, raw, supplied):
                 raise HTTPException(401, "Webhook signature verification failed")
 
             inserted = await conn.fetchval(
