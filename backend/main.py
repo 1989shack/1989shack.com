@@ -26,8 +26,7 @@ from google_pay_tlm import (
 )
 
 SERVICE_NAME = "1989shack-gaihp-api"
-API_VERSION = "0.4.0"
-IDENTITY_TOKEN_VERIFIED = False
+API_VERSION = "0.4.1"
 
 app = FastAPI(
     title="1989SHACK GAIHP Origin Core API",
@@ -229,7 +228,6 @@ async def database_probe() -> dict[str, Any]:
 
 async def user_context_from_token(authorization: str | None) -> dict[str, Any]:
     """Let Supabase validate the Firebase token and enforce self-only RLS."""
-    global IDENTITY_TOKEN_VERIFIED
     headers = authenticated_headers(authorization)
     try:
         profile_response = await supabase_get(
@@ -258,7 +256,6 @@ async def user_context_from_token(authorization: str | None) -> dict[str, Any]:
     if not isinstance(profiles, list) or not isinstance(role_rows, list):
         raise HTTPException(status_code=503, detail="Identity provider returned an invalid response.")
 
-    IDENTITY_TOKEN_VERIFIED = True
     profile = profiles[0] if profiles else None
     roles = sorted({
         str(row.get("role"))
@@ -411,12 +408,32 @@ async def control_plane_access(authorization: str | None = Header(default=None, 
 
 
 async def readiness_response() -> JSONResponse:
+    """Report service dependency readiness independently of any user's login session.
+
+    Firebase ID tokens are still validated on every authenticated request by
+    Supabase's configured third-party trust and RLS. Readiness only reports
+    whether the required integration configuration has been explicitly
+    verified by the operator; it never depends on a process-local user login.
+    """
     database = await database_probe()
-    identity_configured = bool(supabase_config() and os.getenv("FIREBASE_PROJECT_ID", "").strip())
+    identity_configured = bool(
+        supabase_config() and os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    )
+    firebase_trust_configured = (
+        os.getenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", "").strip().lower() == "true"
+    )
+    identity_ok = identity_configured and firebase_trust_configured
     identity = {
-        "status": "verified" if IDENTITY_TOKEN_VERIFIED else "awaiting_valid_firebase_session" if identity_configured else "not_configured",
-        "ok": IDENTITY_TOKEN_VERIFIED,
+        "status": (
+            "configured"
+            if identity_ok
+            else "trust_configuration_pending"
+            if identity_configured
+            else "not_configured"
+        ),
+        "ok": identity_ok,
         "provider": "firebase_via_supabase_third_party_auth",
+        "token_validation": "per_request_by_supabase",
     }
     google_pay_verifier = await google_pay_decryptor_probe()
     ready = database["ok"] and identity["ok"] and google_pay_verifier["ok"]
