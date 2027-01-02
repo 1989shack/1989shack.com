@@ -33,6 +33,7 @@ def config(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
+    monkeypatch.setenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", "true")
 
 
 def test_liveness_is_healthy():
@@ -47,7 +48,7 @@ def test_versioned_health_has_service_identity():
     body = response.json()
     assert body["ok"] is True
     assert body["service"] == "1989shack-gaihp-api"
-    assert body["version"] == "0.4.0"
+    assert body["version"] == "0.4.1"
 
 
 def test_platform_catalog_reports_capability_boundaries(monkeypatch):
@@ -76,9 +77,25 @@ def test_platform_endpoint_reports_live_data_probe(monkeypatch):
     assert response.json()["dependencies"]["database"] == {"status": "connected", "ok": True}
 
 
-def test_readiness_fails_closed_until_firebase_session_is_verified(monkeypatch):
+def test_readiness_does_not_depend_on_a_user_login_session(monkeypatch):
     config(monkeypatch)
-    monkeypatch.setattr(main, "IDENTITY_TOKEN_VERIFIED", False)
+
+    async def fake_get(path, *, headers, params=None):
+        return FakeResponse(200, [])
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get("/api/v1/ready")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is True
+    assert body["dependencies"]["database"]["status"] == "connected"
+    assert body["dependencies"]["identity"]["status"] == "configured"
+    assert body["dependencies"]["identity"]["token_validation"] == "per_request_by_supabase"
+
+
+def test_readiness_stays_blocked_until_firebase_trust_is_configured(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.delenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", raising=False)
 
     async def fake_get(path, *, headers, params=None):
         return FakeResponse(200, [])
@@ -86,7 +103,9 @@ def test_readiness_fails_closed_until_firebase_session_is_verified(monkeypatch):
     monkeypatch.setattr(main, "supabase_get", fake_get)
     response = client.get("/api/v1/ready")
     assert response.status_code == 503
-    assert response.json()["dependencies"]["identity"]["status"] == "awaiting_valid_firebase_session"
+    body = response.json()
+    assert body["dependencies"]["database"]["status"] == "connected"
+    assert body["dependencies"]["identity"]["status"] == "trust_configuration_pending"
 
 
 def test_identity_endpoint_requires_bearer_token():
@@ -95,7 +114,6 @@ def test_identity_endpoint_requires_bearer_token():
 
 def test_identity_context_uses_supabase_rls(monkeypatch):
     config(monkeypatch)
-    monkeypatch.setattr(main, "IDENTITY_TOKEN_VERIFIED", False)
 
     async def fake_get(path, *, headers, params=None):
         assert headers["Authorization"] == "Bearer test-token"
@@ -108,7 +126,6 @@ def test_identity_context_uses_supabase_rls(monkeypatch):
     assert response.status_code == 200
     assert response.json()["firebase_uid"] == "firebase-user-123"
     assert response.json()["roles"] == ["platform_operator"]
-    assert main.IDENTITY_TOKEN_VERIFIED is True
 
 
 def test_control_plane_access_is_role_gated_and_read_only(monkeypatch):
