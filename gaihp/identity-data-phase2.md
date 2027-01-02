@@ -26,7 +26,7 @@
 - `SUPABASE_URL=https://qghpxfmyoypqkkqrfwjl.supabase.co`
 - `SUPABASE_PUBLISHABLE_KEY`: the active project's publishable key, stored as an environment variable (not in source control).
 - `FIREBASE_PROJECT_ID=shack-4649d`
-- `FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT`: SHA-256 hex digest of the exact UTF-8 string `FIREBASE_PROJECT_ID + "\\n" + SUPABASE_URL` (with the URL normalized without a trailing slash). Set only after an operator has independently checked the Firebase third-party trust configuration. Recompute whenever either value changes. This binds the acknowledgement to the current configuration; it does not validate the integration or replace real-token testing.
+- `FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT`: SHA-256 hex digest of the exact UTF-8 string `FIREBASE_PROJECT_ID + "\n" + SUPABASE_URL` (with the URL normalized without a trailing slash). Set only after an operator has independently checked the Firebase third-party trust configuration. Recompute whenever either value changes. This binds the acknowledgement to the current configuration; it does not validate the integration or replace real-token testing.
 
 The publishable key is intended for API-client use. It is not a service-role credential. The backend must forward Firebase tokens, not substitute a service-role key.
 
