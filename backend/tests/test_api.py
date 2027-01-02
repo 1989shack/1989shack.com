@@ -55,7 +55,7 @@ def test_platform_catalog_reports_capability_boundaries(monkeypatch):
     config(monkeypatch)
     body = main.platform_catalog()
     components = {item["id"]: item for item in body["components"]}
-    assert components["identity"]["status"] == "project_configured_verification_pending"
+    assert components["identity"]["status"] == "trust_configured_token_acceptance_pending"
     assert components["business_operations"]["status"] == "rls_guarded_api_available"
     assert components["orchestration"]["status"] == "monitoring_and_lifecycle_setup_pending"
     assert body["capabilities"]["control_plane_mutations"] is False
