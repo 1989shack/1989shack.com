@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import asyncpg
-import httpx
+import httpx2 as httpx
 from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
