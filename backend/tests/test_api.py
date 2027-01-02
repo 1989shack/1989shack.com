@@ -48,7 +48,7 @@ def test_versioned_health_has_service_identity():
     body = response.json()
     assert body["ok"] is True
     assert body["service"] == "1989shack-gaihp-api"
-    assert body["version"] == "0.4.0"
+    assert body["version"] == "0.4.1"
 
 
 def test_platform_catalog_reports_capability_boundaries(monkeypatch):
