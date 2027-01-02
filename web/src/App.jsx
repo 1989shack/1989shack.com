@@ -15,6 +15,8 @@ const statusLabels = {
   origin_configured: 'Origin configured',
   connection_configured: 'Connection configured; probe pending',
   project_configured_verification_pending: 'Project configured; verification pending',
+  trust_configuration_pending: 'Firebase/Supabase trust not verified',
+  trust_configured_token_acceptance_pending: 'Trust configured; token acceptance pending',
   not_configured: 'Not configured',
   unavailable: 'Unavailable',
   disabled_pending_identity_and_rbac: 'Disabled pending identity and RBAC',
