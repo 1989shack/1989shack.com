@@ -118,7 +118,7 @@ def test_readiness_stays_blocked_until_firebase_trust_is_configured(monkeypatch)
     assert body["dependencies"]["identity"]["status"] == "trust_configuration_pending"
 
 
-def test_readiness_rejects_stale_confirmation_when_firebase_project_changes(monkeypatch):
+def test_readiness_rejects_stale_confirmation_when_identity_configuration_changes(monkeypatch):
     config(monkeypatch)
     monkeypatch.setenv("SUPABASE_URL", "https://different-project.supabase.co")
 
@@ -136,20 +136,37 @@ def test_identity_endpoint_requires_bearer_token():
     assert client.get("/api/v1/identity/me").status_code == 401
 
 
-def test_identity_context_uses_supabase_rls(monkeypatch):
+def test_identity_context_forwards_token_to_supabase_without_readiness_flag(monkeypatch):
     config(monkeypatch)
+    monkeypatch.delenv("FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT", raising=False)
+    token = firebase_token()
 
     async def fake_get(path, *, headers, params=None):
-        assert headers["Authorization"] == "Bearer test-token"
+        assert headers["Authorization"] == f"Bearer {token}"
         if path.endswith("/profiles"):
             return FakeResponse(200, [{"firebase_uid": "firebase-user-123", "email": "member@example.test", "display_name": "Member", "avatar_url": None}])
         return FakeResponse(200, [{"role": "platform_operator"}])
 
     monkeypatch.setattr(main, "supabase_get", fake_get)
-    response = client.get("/api/v1/identity/me", headers={"Authorization": "Bearer test-token"})
+    response = client.get("/api/v1/identity/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert response.json()["firebase_uid"] == "firebase-user-123"
     assert response.json()["roles"] == ["platform_operator"]
+
+
+def test_identity_context_rejects_supabase_authentication_denial(monkeypatch):
+    config(monkeypatch)
+
+    async def fake_get(path, *, headers, params=None):
+        return FakeResponse(401, {"message": "invalid JWT"})
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    response = client.get(
+        "/api/v1/identity/me",
+        headers={"Authorization": f"Bearer {firebase_token()}"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Firebase session was not accepted by Supabase."
 
 
 def test_control_plane_access_is_role_gated_and_read_only(monkeypatch):
