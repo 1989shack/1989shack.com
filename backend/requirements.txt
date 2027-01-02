@@ -1,4 +1,5 @@
-fastapi==0.128.2
+fastapi==0.170.9
+starlette==1.11.2
 uvicorn==0.34.0
-httpx==0.28.1
+httpx2==2.18.4
 asyncpg==0.31.0

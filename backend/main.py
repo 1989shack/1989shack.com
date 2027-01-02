@@ -8,12 +8,13 @@ tickets. No service-role key or privileged database credential is used.
 from __future__ import annotations
 
 import base64
+from contextlib import asynccontextmanager
 import json
 import os
 import time
 from typing import Any
 
-import httpx
+import httpx2 as httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -28,6 +29,14 @@ from google_pay_tlm import (
 SERVICE_NAME = "1989shack-gaihp-api"
 API_VERSION = "0.4.1"
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await google_pay_close_database_pool()
+
+
 app = FastAPI(
     title="1989SHACK GAIHP Origin Core API",
     version=API_VERSION,
@@ -37,14 +46,10 @@ app = FastAPI(
     ),
     docs_url="/api/docs",
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 app.include_router(google_pay_router)
-
-
-@app.on_event("shutdown")
-async def close_google_pay_database_pool() -> None:
-    await google_pay_close_database_pool()
 
 allowed_origins = [
     origin.strip().rstrip("/")
