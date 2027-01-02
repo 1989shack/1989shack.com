@@ -48,7 +48,7 @@ def test_versioned_health_has_service_identity():
     body = response.json()
     assert body["ok"] is True
     assert body["service"] == "1989shack-gaihp-api"
-    assert body["version"] == "0.4.1"
+    assert body["version"] == "0.4.2"
 
 
 def test_platform_catalog_reports_capability_boundaries(monkeypatch):
@@ -60,6 +60,22 @@ def test_platform_catalog_reports_capability_boundaries(monkeypatch):
     assert components["orchestration"]["status"] == "monitoring_and_lifecycle_setup_pending"
     assert body["capabilities"]["control_plane_mutations"] is False
     assert body["capabilities"]["service_orchestration"] is False
+    assert body["capabilities"]["firebase_session_validation_via_supabase"] is True
+    assert body["capabilities"]["business_data_operations"] is True
+
+
+def test_platform_catalog_keeps_identity_capabilities_disabled_until_trust_is_verified(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.delenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", raising=False)
+    body = main.platform_catalog()
+    components = {item["id"]: item for item in body["components"]}
+    assert components["identity"]["status"] == "trust_configuration_pending"
+    assert components["business_operations"]["status"] == "trust_configuration_pending"
+    assert body["capabilities"]["firebase_session_validation_via_supabase"] is False
+    assert body["capabilities"]["authenticated_identity_context"] is False
+    assert body["capabilities"]["business_data_operations"] is False
+    assert body["capabilities"]["caller_scoped_projects"] is False
+    assert body["capabilities"]["caller_scoped_support_tickets"] is False
 
 
 def test_platform_endpoint_reports_live_data_probe(monkeypatch):
@@ -89,7 +105,7 @@ def test_readiness_does_not_depend_on_a_user_login_session(monkeypatch):
     body = response.json()
     assert body["ready"] is True
     assert body["dependencies"]["database"]["status"] == "connected"
-    assert body["dependencies"]["identity"]["status"] == "configured"
+    assert body["dependencies"]["identity"]["status"] == "trust_configured"
     assert body["dependencies"]["identity"]["token_validation"] == "per_request_by_supabase"
 
 
