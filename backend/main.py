@@ -429,7 +429,7 @@ async def readiness_response() -> JSONResponse:
     identity_ok = identity_configured and firebase_trust_configured
     identity = {
         "status": (
-            "configured"
+            "trust_configured"
             if identity_ok
             else "trust_configuration_pending"
             if identity_configured
