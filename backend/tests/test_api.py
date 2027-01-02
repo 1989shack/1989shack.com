@@ -126,6 +126,116 @@ def test_control_plane_access_is_role_gated_and_read_only(monkeypatch):
     assert response.json()["mutations_enabled"] is False
 
 
+def test_control_plane_overview_requires_operator_role(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("GAIHP_CONTROL_PLANE_READ_ENABLED", "true")
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "customer"}])
+
+    async def unexpected_post(*args, **kwargs):
+        raise AssertionError("control-plane RPC must not be called for a customer")
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    monkeypatch.setattr(main, "supabase_post", unexpected_post)
+    response = client.get("/api/v1/control-plane/overview", headers={"Authorization": f"Bearer {firebase_token()}"})
+    assert response.status_code == 403
+
+
+def test_control_plane_overview_uses_operator_snapshot_rpc(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("GAIHP_CONTROL_PLANE_READ_ENABLED", "true")
+    captured = {}
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "platform_operator"}])
+
+    async def fake_post(path, *, headers, params=None, payload):
+        captured.update(path=path, headers=headers, payload=payload)
+        return FakeResponse(200, {"service_instances": [], "deployments": [], "resources": [], "domains": [], "audit_events": []})
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    monkeypatch.setattr(main, "supabase_post", fake_post)
+    response = client.get("/api/v1/control-plane/overview", headers={"Authorization": f"Bearer {firebase_token()}"})
+    assert response.status_code == 200
+    assert captured["path"] == "/rest/v1/rpc/gaihp_control_plane_snapshot"
+    assert captured["payload"] == {}
+    assert captured["headers"]["apikey"] == "sb_publishable_example"
+    assert response.json()["service_instances"] == []
+
+
+def test_control_plane_deployment_request_requires_operator_role(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("GAIHP_CONTROL_PLANE_QUEUE_ENABLED", "true")
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "customer"}])
+
+    async def unexpected_post(*args, **kwargs):
+        raise AssertionError("deployment RPC must not be called for a customer")
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    monkeypatch.setattr(main, "supabase_post", unexpected_post)
+    response = client.post(
+        "/api/v1/control-plane/deployment-requests",
+        headers={"Authorization": f"Bearer {firebase_token()}"},
+        json={"service_slug": "builderhub-v12-staging", "environment": "staging", "idempotency_key": "request-key-20261230"},
+    )
+    assert response.status_code == 403
+
+
+def test_control_plane_deployment_request_is_staging_only():
+    response = client.post(
+        "/api/v1/control-plane/deployment-requests",
+        headers={"Authorization": f"Bearer {firebase_token()}"},
+        json={"service_slug": "gaihp-api-production", "environment": "production", "idempotency_key": "request-key-20261230"},
+    )
+    assert response.status_code == 422
+
+
+def test_control_plane_deployment_request_queues_with_idempotency(monkeypatch):
+    config(monkeypatch)
+    monkeypatch.setenv("GAIHP_CONTROL_PLANE_QUEUE_ENABLED", "true")
+    captured = {}
+
+    async def fake_get(path, *, headers, params=None):
+        if path.endswith("/profiles"):
+            return FakeResponse(200, [])
+        return FakeResponse(200, [{"role": "admin"}])
+
+    async def fake_post(path, *, headers, params=None, payload):
+        captured.update(path=path, headers=headers, payload=payload)
+        return FakeResponse(200, {"deployment_id": "deployment-1", "status": "queued", "dispatch_state": "queued_for_worker"})
+
+    monkeypatch.setattr(main, "supabase_get", fake_get)
+    monkeypatch.setattr(main, "supabase_post", fake_post)
+    response = client.post(
+        "/api/v1/control-plane/deployment-requests",
+        headers={"Authorization": f"Bearer {firebase_token()}"},
+        json={
+            "service_slug": "builderhub-v12-staging",
+            "environment": "staging",
+            "version": "1.2.0",
+            "source": "github",
+            "commit_sha": "abcdef1234567",
+            "commit_message": "Stage BuilderHub V1.2",
+            "idempotency_key": "request-key-20261230",
+        },
+    )
+    assert response.status_code == 202
+    assert captured["path"] == "/rest/v1/rpc/gaihp_request_deployment"
+    assert captured["payload"]["p_service_slug"] == "builderhub-v12-staging"
+    assert captured["payload"]["p_environment"] == "staging"
+    assert captured["payload"]["p_idempotency_key"] == "request-key-20261230"
+    assert response.json()["dispatch_state"] == "queued_for_worker"
+
+
 def test_project_creation_is_uid_scoped_and_rls_enforced(monkeypatch):
     config(monkeypatch)
     captured = {}
