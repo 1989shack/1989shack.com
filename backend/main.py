@@ -8,6 +8,8 @@ tickets. No service-role key or privileged database credential is used.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 import time
@@ -78,6 +80,22 @@ def supabase_config() -> tuple[str, str] | None:
     if not url or not key:
         return None
     return url, key
+
+
+def firebase_supabase_trust_operator_confirmed() -> bool:
+    """Return whether an operator confirmation matches the current trust config.
+
+    The fingerprint binds the acknowledgement to the exact Firebase project
+    and Supabase URL. It is not cryptographic evidence that third-party trust
+    works; real-token acceptance remains a separate staging acceptance test.
+    """
+    config = supabase_config()
+    project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    supplied = os.getenv("FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT", "").strip().lower()
+    if not config or not project_id or not supplied:
+        return False
+    expected = hashlib.sha256(f"{project_id}\\n{config[0]}".encode("utf-8")).hexdigest()
+    return hmac.compare_digest(supplied, expected)
 
 
 async def supabase_get(
@@ -169,6 +187,7 @@ def platform_catalog() -> dict[str, Any]:
     """Return public-safe component state without environment values or secrets."""
     config = supabase_config()
     firebase_project_configured = bool(os.getenv("FIREBASE_PROJECT_ID", "").strip())
+    trust_operator_confirmed = firebase_supabase_trust_operator_confirmed()
     google_pay_configured = google_pay_is_configured()
     public_origin = os.getenv("GAIHP_PUBLIC_ORIGIN", "").strip().rstrip("/")
     return {
@@ -182,17 +201,17 @@ def platform_catalog() -> dict[str, Any]:
             {"id": "origin_api", "name": "Origin Core API", "role": "Versioned platform API and public diagnostics", "status": "operational"},
             {"id": "public_web", "name": "Public web origin", "role": "1989shack.com React experience", "status": "origin_configured" if public_origin else "not_configured"},
             {"id": "database", "name": "Supabase PostgreSQL", "role": "Platform persistence and row-level authorization", "status": "data_api_configured_probe_pending" if config else "not_configured"},
-            {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "project_configured_verification_pending" if firebase_project_configured else "not_configured"},
+            {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "operator_confirmed_for_current_configuration" if trust_operator_confirmed else "trust_configuration_pending" if firebase_project_configured else "not_configured"},
             {"id": "control_plane", "name": "GAIHP Control Plane", "role": "Protected administration, policy and audit", "status": "access_check_available_mutations_disabled"},
             {"id": "google_pay_tlm", "name": "Google Pay Token Lifecycle", "role": "Verified merchant token lifecycle notifications", "status": "configured" if google_pay_configured else "disabled_pending_database_and_credentials"},
-            {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured else "not_configured"},
+            {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured and trust_operator_confirmed else "trust_configuration_pending" if config and firebase_project_configured else "not_configured"},
             {"id": "orchestration", "name": "Service orchestration", "role": "Service lifecycle, health supervision and recovery", "status": "monitoring_and_lifecycle_setup_pending"},
         ],
         "capabilities": {
             "public_catalog": True,
             "liveness": True,
             "supabase_data_api_probe": bool(config),
-            "firebase_session_validation_via_supabase": bool(config and firebase_project_configured),
+            "firebase_session_validation_via_supabase": bool(config and firebase_project_configured and trust_operator_confirmed),
             "authenticated_identity_context": True,
             "control_plane_access_check": True,
             "google_pay_token_lifecycle_notifications": google_pay_configured,
@@ -408,24 +427,22 @@ async def control_plane_access(authorization: str | None = Header(default=None, 
 
 
 async def readiness_response() -> JSONResponse:
-    """Report service dependency readiness independently of any user's login session.
+    """Report dependency readiness without depending on a user's login session.
 
-    Firebase ID tokens are still validated on every authenticated request by
-    Supabase's configured third-party trust and RLS. Readiness only reports
-    whether the required integration configuration has been explicitly
-    verified by the operator; it never depends on a process-local user login.
+    The operator fingerprint is an acknowledgement tied to the current
+    Firebase project and Supabase URL; it does not prove that trust works.
+    Supabase still validates every authenticated request and applies RLS. A
+    real-token staging test is required to establish end-to-end acceptance.
     """
     database = await database_probe()
     identity_configured = bool(
         supabase_config() and os.getenv("FIREBASE_PROJECT_ID", "").strip()
     )
-    firebase_trust_configured = (
-        os.getenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", "").strip().lower() == "true"
-    )
-    identity_ok = identity_configured and firebase_trust_configured
+    trust_operator_confirmed = firebase_supabase_trust_operator_confirmed()
+    identity_ok = identity_configured and trust_operator_confirmed
     identity = {
         "status": (
-            "configured"
+            "operator_confirmed_for_current_configuration"
             if identity_ok
             else "trust_configuration_pending"
             if identity_configured
@@ -433,7 +450,9 @@ async def readiness_response() -> JSONResponse:
         ),
         "ok": identity_ok,
         "provider": "firebase_via_supabase_third_party_auth",
+        "trust_confirmation": "operator_acknowledgement_not_live_token_proof",
         "token_validation": "per_request_by_supabase",
+        "end_to_end_token_acceptance": "not_verified_by_readiness",
     }
     google_pay_verifier = await google_pay_decryptor_probe()
     ready = database["ok"] and identity["ok"] and google_pay_verifier["ok"]
