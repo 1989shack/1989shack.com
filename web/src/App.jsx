@@ -19,6 +19,8 @@ const statusLabels = {
   data_api_configured_probe_pending: 'Data API configured; probe pending',
   connection_configured: 'Connection configured; probe pending',
   project_configured_verification_pending: 'Project configured; verification pending',
+  trust_configuration_pending: 'Firebase trust confirmation pending',
+  operator_confirmed_for_current_configuration: 'Operator confirmed; live token test pending',
   access_check_available_mutations_disabled: 'Access check available; actions disabled',
   awaiting_valid_firebase_session: 'Awaiting verified Firebase session',
   unauthorized_or_not_exposed: 'Unauthorized or not exposed',
