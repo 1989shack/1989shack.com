@@ -26,7 +26,7 @@ from google_pay_tlm import (
 )
 
 SERVICE_NAME = "1989shack-gaihp-api"
-API_VERSION = "0.4.1"
+API_VERSION = "0.4.2"
 
 app = FastAPI(
     title="1989SHACK GAIHP Origin Core API",
@@ -169,6 +169,10 @@ def platform_catalog() -> dict[str, Any]:
     """Return public-safe component state without environment values or secrets."""
     config = supabase_config()
     firebase_project_configured = bool(os.getenv("FIREBASE_PROJECT_ID", "").strip())
+    firebase_trust_configured = (
+        os.getenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", "").strip().lower() == "true"
+    )
+    identity_ready = bool(config and firebase_project_configured and firebase_trust_configured)
     google_pay_configured = google_pay_is_configured()
     public_origin = os.getenv("GAIHP_PUBLIC_ORIGIN", "").strip().rstrip("/")
     return {
@@ -182,25 +186,25 @@ def platform_catalog() -> dict[str, Any]:
             {"id": "origin_api", "name": "Origin Core API", "role": "Versioned platform API and public diagnostics", "status": "operational"},
             {"id": "public_web", "name": "Public web origin", "role": "1989shack.com React experience", "status": "origin_configured" if public_origin else "not_configured"},
             {"id": "database", "name": "Supabase PostgreSQL", "role": "Platform persistence and row-level authorization", "status": "data_api_configured_probe_pending" if config else "not_configured"},
-            {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "project_configured_verification_pending" if firebase_project_configured else "not_configured"},
+            {"id": "identity", "name": "Firebase Authentication", "role": "Authoritative identity provider; validated by Supabase third-party trust", "status": "trust_configured_token_acceptance_pending" if identity_ready else "trust_configuration_pending" if firebase_project_configured else "not_configured"},
             {"id": "control_plane", "name": "GAIHP Control Plane", "role": "Protected administration, policy and audit", "status": "access_check_available_mutations_disabled"},
             {"id": "google_pay_tlm", "name": "Google Pay Token Lifecycle", "role": "Verified merchant token lifecycle notifications", "status": "configured" if google_pay_configured else "disabled_pending_database_and_credentials"},
-            {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if config and firebase_project_configured else "not_configured"},
+            {"id": "business_operations", "name": "Caller-scoped business operations", "role": "Owner-scoped projects and customer support tickets", "status": "rls_guarded_api_available" if identity_ready else "trust_configuration_pending" if firebase_project_configured else "not_configured"},
             {"id": "orchestration", "name": "Service orchestration", "role": "Service lifecycle, health supervision and recovery", "status": "monitoring_and_lifecycle_setup_pending"},
         ],
         "capabilities": {
             "public_catalog": True,
             "liveness": True,
             "supabase_data_api_probe": bool(config),
-            "firebase_session_validation_via_supabase": bool(config and firebase_project_configured),
-            "authenticated_identity_context": True,
+            "firebase_session_validation_via_supabase": identity_ready,
+            "authenticated_identity_context": identity_ready,
             "control_plane_access_check": True,
             "google_pay_token_lifecycle_notifications": google_pay_configured,
             "control_plane_mutations": False,
-            "business_data_operations": bool(config and firebase_project_configured),
+            "business_data_operations": identity_ready,
             "service_orchestration": False,
-            "caller_scoped_projects": True,
-            "caller_scoped_support_tickets": True,
+            "caller_scoped_projects": identity_ready,
+            "caller_scoped_support_tickets": identity_ready,
         },
     }
 
