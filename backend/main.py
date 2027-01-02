@@ -94,7 +94,7 @@ def firebase_supabase_trust_operator_confirmed() -> bool:
     supplied = os.getenv("FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT", "").strip().lower()
     if not config or not project_id or not supplied:
         return False
-    expected = hashlib.sha256(f"{project_id}\\n{config[0]}".encode("utf-8")).hexdigest()
+    expected = hashlib.sha256(f"{project_id}\n{config[0]}".encode("utf-8")).hexdigest()
     return hmac.compare_digest(supplied, expected)
 
 
