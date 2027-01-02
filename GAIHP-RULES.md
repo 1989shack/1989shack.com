@@ -109,17 +109,17 @@ Copyright (c) 2026 1989 Shack. All Rights Reserved.
 
 
 
-## Scoped owner delegation — GAIHP execution (effective 2027-01-02)
+## Scoped owner delegation — GAIHP repository audit and remediation (effective 2027-01-02)
 
-The owner has explicitly delegated GAIHP implementation and execution to ChatGPT. For GAIHP work only, this scoped delegation supersedes Rules 1–3 and the AI Brotherhood approval restrictions to the extent they prohibit ChatGPT from committing, creating or managing pull requests, deploying, or making DNS and hosting changes. ChatGPT is authorized to execute those tasks within the boundaries below; this does not delegate authority over unrelated projects, accounts, email, CRM, or other systems.
+For GAIHP code and documentation work, the owner authorizes ChatGPT to inspect the repository, create branches, implement approved code-level remediations, run non-production tests, and open pull requests for owner review. This is repository-level authority only and does not supersede Rules 1–3 or the AI Brotherhood approval restrictions for merging, deployment, hosting, DNS, production systems, or external services.
 
 Execution boundaries:
-- Security-first: do not weaken authentication, authorization, RLS, secrets handling, or audit controls to accelerate launch.
-- Before any consequential production change, capture the exact pre-change state and establish a verified rollback path.
-- No spending, paid-plan upgrade, paid resource, or chargeable order without the owner's separate approval.
-- Never request, expose, commit, or use master credentials or service-role keys; use least-privilege and public/publishable credentials where appropriate.
-- Preserve existing data, mail routing, nameserver delegation, and unrelated services. Do not perform a production DNS cutover until the authoritative zone is exported, all required records are accounted for, the current origin's ownership is verified, and rollback is documented.
-- Keep production control-plane mutations and user registration disabled until security acceptance is complete.
+- Do not deploy or change production services, hosting configuration, DNS, registrar settings, Firebase or Supabase configuration, database schemas, production data, user records, or infrastructure.
+- Do not enable control-plane mutations or user registration.
+- No spending, paid-plan upgrades, paid resources, or chargeable orders without separate owner approval.
+- Never request, expose, commit, or use master credentials or service-role keys; use least-privilege credentials only when separately authorized.
+- Preserve authentication, authorization, RLS, secrets handling, audit controls, existing data, mail routing, nameserver delegation, and unrelated services.
+- Do not merge an audit/remediation pull request or initiate a deployment; present evidence and wait for the owner's separate approval.
 - Record changes, evidence, verification results, and rollback details in the existing GAIHP project documentation.
 
-This delegation remains in force until the owner revokes or replaces it. The owner remains the platform owner and final authority; ChatGPT is the delegated executor for the scoped GAIHP work.
+Any broader authority requires the owner's fresh, explicit approval for the specific action. The owner remains the platform owner and final authority.
