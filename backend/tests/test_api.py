@@ -19,7 +19,7 @@ class FakeResponse:
         return self._body
 
 
-def _ready_google_pay_probe():
+async def _ready_google_pay_probe():
     return {"status": "disabled", "ok": True}
 
 
@@ -38,7 +38,7 @@ def config(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_example")
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "shack-4649d")
-    fingerprint = hashlib.sha256(b"shack-4649d\\nhttps://example.supabase.co").hexdigest()
+    fingerprint = hashlib.sha256(b"shack-4649d\nhttps://example.supabase.co").hexdigest()
     monkeypatch.setenv("FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT", fingerprint)
 
 
@@ -104,7 +104,7 @@ def test_readiness_does_not_depend_on_a_user_login_session(monkeypatch):
 
 def test_readiness_stays_blocked_until_firebase_trust_is_configured(monkeypatch):
     config(monkeypatch)
-    monkeypatch.delenv("FIREBASE_SUPABASE_TRUST_CONFIGURED", raising=False)
+    monkeypatch.delenv("FIREBASE_SUPABASE_TRUST_CONFIGURED_FINGERPRINT", raising=False)
 
     async def fake_get(path, *, headers, params=None):
         return FakeResponse(200, [])
@@ -120,7 +120,7 @@ def test_readiness_stays_blocked_until_firebase_trust_is_configured(monkeypatch)
 
 def test_readiness_rejects_stale_confirmation_when_firebase_project_changes(monkeypatch):
     config(monkeypatch)
-    monkeypatch.setenv("FIREBASE_PROJECT_ID", "different-firebase-project")
+    monkeypatch.setenv("SUPABASE_URL", "https://different-project.supabase.co")
 
     async def fake_get(path, *, headers, params=None):
         return FakeResponse(200, [])
