@@ -9,7 +9,7 @@
 - Liveness at `GET /health` and `GET /api/v1/health`.
 - Version metadata at `GET /api/v1/version`.
 - Bounded, read-only PostgreSQL readiness probe using `SELECT 1` at `GET /ready` and `GET /api/v1/ready`.
-- Readiness reports database connectivity separately from identity readiness. It remains HTTP 503 until both database connectivity and server-side identity authorization are implemented.
+- Readiness reports database connectivity separately from identity readiness and does not depend on a process-local user login. Identity readiness requires an operator confirmation fingerprint bound to the current Firebase project ID and Supabase URL; this acknowledgement is not proof of live token acceptance. Real-token staging validation remains a separate gate.
 - Public catalog responses disclose no environment values, database URLs, credentials, or token material.
 - CORS remains explicit-origin only, non-credentialed, and limited to read-only methods.
 
