@@ -1,0 +1,50 @@
+version: 2.1
+
+jobs:
+  python-api:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Install API dependencies
+          command: python -m pip install --disable-pip-version-check -r backend/requirements-dev.txt
+      - run:
+          name: Run API tests
+          command: python -m pytest -q backend/tests
+      - run:
+          name: Audit Python dependencies
+          command: |
+            python -m pip install --disable-pip-version-check pip-audit
+            pip-audit -r backend/requirements-dev.txt
+
+  react-build:
+    docker:
+      - image: cimg/node:22.14
+    steps:
+      - checkout
+      - run:
+          name: Install frontend dependencies
+          command: npm install
+      - run:
+          name: Audit production frontend dependencies
+          command: npm audit --audit-level=moderate
+      - run:
+          name: Build React application
+          command: npm run build
+
+  php-lint:
+    docker:
+      - image: cimg/php:8.2
+    steps:
+      - checkout
+      - run:
+          name: Lint PHP application files
+          command: find frontend -name '*.php' -print0 | xargs -0 -n1 php -l
+
+workflows:
+  validate:
+    jobs:
+      - python-api
+      - react-build
+      - php-lint
