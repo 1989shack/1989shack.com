@@ -1,0 +1,61 @@
+version = 1
+
+exclude_patterns = [
+  "node_modules/**",
+  "vendor/**",
+  "dist/**",
+  "build/**",
+  "**/.venv/**",
+  "**/__pycache__/**"
+]
+
+test_patterns = [
+  "backend/tests/**",
+  "**/test_*.py",
+  "**/*_test.py"
+]
+
+[[analyzers]]
+name = "python"
+enabled = true
+
+  [analyzers.meta]
+  runtime_version = "3.x.x"
+
+[[analyzers]]
+name = "javascript"
+enabled = true
+
+  [analyzers.meta]
+  plugins = ["react"]
+  module_system = "es-modules"
+  environment = ["nodejs", "browser"]
+
+[[analyzers]]
+name = "php"
+enabled = true
+
+[[analyzers]]
+name = "java"
+enabled = true
+
+  [analyzers.meta]
+  runtime_version = "17"
+
+[[analyzers]]
+name = "docker"
+enabled = true
+
+  [analyzers.meta]
+  dockerfile_paths = ["backend/Dockerfile"]
+
+[[analyzers]]
+name = "shell"
+enabled = true
+
+  [analyzers.meta]
+  dialect = "bash"
+
+[[analyzers]]
+name = "sql"
+enabled = true
