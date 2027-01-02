@@ -13,7 +13,7 @@ import os
 import time
 from typing import Any
 
-import httpx
+import httpx2 as httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
